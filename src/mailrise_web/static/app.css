@@ -71,6 +71,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 700px) { .split { grid-template-columns: 1fr; } main { padding: 14px; } }
 label.switch { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 label.switch input { width: auto; margin: 0; }
+label.option { display: flex; gap: 8px; align-items: center; font-weight: 400; margin: 0 0 6px; }
+label.option input { width: auto; margin: 0; }
+fieldset.inputs { margin: 0 0 12px; }
+label small.muted { display: block; font-weight: 400; margin-top: 4px; }
 .heading h2 { margin: 0; }
 dialog { width: min(760px, 96vw); max-height: 92vh; }
 ul.services { list-style: none; padding: 0; margin: 0; max-height: 50vh; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }

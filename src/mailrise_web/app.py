@@ -30,6 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
+from mailrise.simple_router import INPUTS
 from mailrise_web import catalog
 from mailrise_web.auth import AdminStore, Throttle, check_password, secret_key
 from mailrise_web.configfile import (
@@ -43,6 +44,7 @@ from mailrise_web.configfile import (
     UrlEntry,
     ValidationResult,
     dump_yaml,
+    explain_route,
     from_field,
     parse_yaml,
     redact,
@@ -53,6 +55,13 @@ from mailrise_web.configfile import (
 from mailrise_web.settings import Settings
 
 _logger = logging.getLogger(__name__)
+
+CONDITION_NAMES = {
+    'input': 'arrives through',
+    'login': 'login',
+    'from': 'sender',
+    'subject': 'subject',
+}
 _HERE = Path(__file__).parent
 
 
@@ -469,14 +478,23 @@ def create_app(
             logins.pop(username, None)
             message = f'Removed {label} login "{username}".'
         elif action == 'add_token':
-            tokens.append(secrets.token_urlsafe(24))
+            name = str(data.get('token_name', '')).strip()
+            if not name or any(c.isspace() for c in name):
+                errors.append(
+                    'Name the token (no spaces), such as the app that will use it.'
+                )
+            elif name in tokens:
+                errors.append(f'There is already a token named "{name}".')
+            else:
+                tokens[name] = secrets.token_urlsafe(24)
             message = (
-                'Added an API token. Send it as "Authorization: Bearer ' '<token>".'
+                f'Added the API token "{name}". Send it as "Authorization: '
+                'Bearer <token>".'
             )
         elif action == 'delete_token':
-            target = str(data.get('token', ''))
-            tokens = [t for t in tokens if str(t) != target]
-            message = 'Removed the API token.'
+            name = str(data.get('token_name', ''))
+            tokens.pop(name, None)
+            message = f'Removed the API token "{name}".'
         else:
             password = str(data.get('password', ''))
             if not username or any(c.isspace() or c == ':' for c in username):
@@ -516,8 +534,26 @@ def create_app(
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
+        query = request.query_params
+        route = None
+        test = {
+            'address': query.get('address', ''),
+            'source': 'api' if query.get('source') == 'api' else 'smtp',
+            'login': query.get('login', ''),
+            'sender': query.get('sender', ''),
+            'subject': query.get('subject', ''),
+        }
+        if test['address'].strip():
+            route = explain_route(doc.data, **test)
         return render(
-            request, 'recipients.html', recipients=doc.recipients(), redact=redact
+            request,
+            'recipients.html',
+            recipients=doc.recipients(),
+            redact=redact,
+            test=test,
+            route=route,
+            login_names=doc.login_names(),
+            condition_names=CONDITION_NAMES,
         )
 
     def recipient_form(
@@ -527,10 +563,15 @@ def create_app(
         errors: list[str],
         status_code: int = 200,
     ) -> HTMLResponse:
+        try:
+            login_names = store.load().login_names()
+        except Exception:  # pylint: disable=broad-except
+            login_names = []
         return render(
             request,
             'recipient.html',
             r=recipient,
+            login_names=login_names,
             original=original,
             errors=errors,
             body_formats=BODY_FORMATS,
@@ -612,6 +653,8 @@ def create_app(
             extra=extra,
             match_from=split_patterns(str(data.get('match_from', ''))),
             match_subject=split_patterns(str(data.get('match_subject', ''))),
+            match_input=_match_input(data.getlist('match_input')),
+            match_login=split_patterns(str(data.get('match_login', ''))),
             mailrise_extra=_json_dict(str(data.get('mailrise_extra', ''))),
         )
         if recipient.body_format not in BODY_FORMATS:
@@ -985,3 +1028,9 @@ def _send_smtp_test(doc: MailriseFile, host: str, to: str) -> tuple[bool, str]:
         f'Mailrise accepted a test email to {to}. If it is configured, a '
         'notification should arrive shortly.'
     )
+
+
+def _match_input(values: typ.Iterable[typ.Any]) -> list[str]:
+    """The checked inputs; all of them (or none) means no condition."""
+    chosen = [i for i in INPUTS if i in {str(v) for v in values}]
+    return [] if len(chosen) == len(INPUTS) else chosen

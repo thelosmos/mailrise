@@ -210,12 +210,14 @@ configs:
     assert config.http is not None
     assert config.http.tokens == {'grafana': 'tokG', 'ci': 'tokC'}
     client = _client(config)
-    for headers, auth, expected in [
+    cases: list[tuple[dict[str, str], typ.Any, str]] = [
         ({'Authorization': 'Bearer tokG'}, None, 'grafana'),
         ({'Authorization': 'Bearer tokC'}, None, 'others'),
         ({}, ('alice', 'secret'), 'others'),
-    ]:
-        res = client.post('/notify/alerts', json={'body': 'x'}, headers=headers,
-                          auth=auth)
+    ]
+    for headers, auth, expected in cases:
+        res = client.post(
+            '/notify/alerts', json={'body': 'x'}, headers=headers, auth=auth
+        )
         assert res.status_code == 200, res.text
         assert f'json://{expected}' in sent.pop().config

@@ -201,9 +201,10 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
         )
         logger = config.logger
         logger.info(
-            'Accepted Apprise API request for %s from %s',
+            'Accepted Apprise API request for %s from %s (login: %s)',
             key,
             request.client.host if request.client else 'unknown',
+            login or 'none',
         )
         try:
             to_send = [

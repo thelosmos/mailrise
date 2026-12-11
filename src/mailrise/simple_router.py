@@ -105,13 +105,22 @@ class _MatchRules(typ.NamedTuple):
     def matches(self, email: EmailMessage, source: str = 'smtp',
                 login: typ.Optional[str] = None) -> bool:
         """Check whether a message meets every condition."""
+        return not self.unmet(email, source, login)
+
+    def unmet(self, email: EmailMessage, source: str = 'smtp',
+              login: typ.Optional[str] = None) -> typ.List[str]:
+        """The conditions (input, login, from, subject) a message fails."""
         _, sender_addr = parseaddr(email.from_)
+        failed = []
         if self.input and source.lower() not in self.input:
-            return False
+            failed.append('input')
         if self.login and (login is None or not _matches_any(login, self.login)):
-            return False
-        return (_matches_any(sender_addr or email.from_, self.from_)
-                and _matches_any(email.subject, self.subject))
+            failed.append('login')
+        if not _matches_any(sender_addr or email.from_, self.from_):
+            failed.append('from')
+        if not _matches_any(email.subject, self.subject):
+            failed.append('subject')
+        return failed
 
 
 def _matches_any(value: str, patterns: typ.List[str]) -> bool:
@@ -139,6 +148,17 @@ class _SimpleSender(typ.NamedTuple):
     body_template: Template
     body_format: typ.Optional[apprise.NotifyFormat]
     match: _MatchRules = _MatchRules()
+
+
+class RouteStep(typ.NamedTuple):
+    """One configuration considered by `SimpleRouter.explain`.
+
+    Attributes:
+        key: The configuration's key, as written in the YAML.
+        unmet: The match conditions the message failed; empty if it is used.
+    """
+    key: str
+    unmet: typ.List[str]
 
 
 class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
@@ -215,6 +235,24 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
              and fnmatchcase(key.domain, pattern_key.domain)
              and (email is None or sender.match.matches(email, source, login))),
             None)
+
+    def explain(self, addr: str, email: EmailMessage, source: str = 'smtp',
+                login: str | None = None) -> typ.List[RouteStep]:
+        """Walk the configurations whose key fits an address, in order.
+
+        The last step has no unmet conditions if a configuration takes the
+        message. Raises ValueError for an address Mailrise can't parse."""
+        rcpt = _parsercpt(addr)
+        steps = []
+        for pattern_key, sender in self.senders:
+            if not (fnmatchcase(rcpt.key.user, pattern_key.user)
+                    and fnmatchcase(rcpt.key.domain, pattern_key.domain)):
+                continue
+            unmet = sender.match.unmet(email, source, login)
+            steps.append(RouteStep(key=pattern_key.as_configured(), unmet=unmet))
+            if not unmet:
+                break
+        return steps
 
 
 def load_from_yaml(logger: Logger, configs_node: dict[str, typ.Any]) -> SimpleRouter:

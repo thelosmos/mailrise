@@ -40,17 +40,23 @@
 <p class="muted">Clients authenticate with HTTP basic auth (<code>apprise://user:password@host/…</code>, <code>curl -u</code>) or a bearer token. With neither, the API is open to anyone who can reach its port. Changes apply immediately.</p>
 {{ login_table('http', http_logins, 'No logins.') }}
 <table class="card">
-  <thead><tr><th>Token</th><th></th></tr></thead>
+  <thead><tr><th>Token name</th><th>Token</th><th></th></tr></thead>
   <tbody>
-  {% for t in http_tokens %}
+  {% for name, t in http_tokens.items() %}
     <tr>
+      <td>{{ name }}</td>
       <td><code>{{ t }}</code></td>
-      <td><form method="post" action="/logins" data-confirm="Remove this token? Clients using it will stop working."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="http"><input type="hidden" name="action" value="delete_token"><input type="hidden" name="token" value="{{ t }}"><button class="danger small">Remove</button></form></td>
+      <td><form method="post" action="/logins" data-confirm="Remove this token? Clients using it will stop working."><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="http"><input type="hidden" name="action" value="delete_token"><input type="hidden" name="token_name" value="{{ name }}"><button class="danger small">Remove</button></form></td>
     </tr>
   {% else %}
-    <tr><td colspan="2" class="muted">No tokens.</td></tr>
+    <tr><td colspan="3" class="muted">No tokens.</td></tr>
   {% endfor %}
   </tbody>
 </table>
-<form method="post" action="/logins"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="http"><input type="hidden" name="action" value="add_token"><button>Generate a token</button></form>
+<form method="post" action="/logins" class="card inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="http"><input type="hidden" name="action" value="add_token">
+  <label>Token name <input name="token_name" required pattern="\S+" placeholder="grafana" autocomplete="off"></label>
+  <button class="primary">Generate a token</button>
+</form>
+<p class="muted">The name is how recipients refer to the token under "Login is", and how the log names it. The token itself is the secret.</p>
 {% endblock %}

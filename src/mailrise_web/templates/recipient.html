@@ -36,8 +36,8 @@
   </section>
 
   <section class="card">
-    <div class="heading"><h2>Apprise URLs</h2><button type="button" id="open-builder">Build a URL…</button></div>
-    <p class="muted">Every notification goes to all of these. Tags are optional. A URL can also be <code>!env_var NAME</code>.</p>
+    <div class="heading"><h2>Apprise URLs</h2><button type="button" id="open-builder" class="primary">Add a service…</button></div>
+    <p class="muted">Every notification goes to all of these. Use "Add a service" for a guided form covering every service Apprise supports, or paste an Apprise URL. Tags are optional (a request through the Apprise API can pick URLs by tag). A URL can also be <code>!env_var NAME</code>.</p>
     <table class="urls">
       <thead><tr><th>URL</th><th>Tags</th><th></th></tr></thead>
       <tbody id="url-rows">
@@ -45,13 +45,13 @@
         <tr class="url-row">
           <td><input name="url" value="{{ to_field(u.url) }}" class="mono" spellcheck="false" aria-label="Apprise URL"><small class="check"></small>{% if u.options %}<small class="muted">Also has options: {{ u.options|tojson }}</small>{% endif %}</td>
           <td><input name="tags" value="{{ u.tags|join(', ') }}" aria-label="Tags"></td>
-          <td><input type="hidden" name="options" value="{{ json.dumps(u.options, default=str) }}"><button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
+          <td><input type="hidden" name="options" value="{{ json.dumps(u.options, default=str) }}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
         </tr>
       {% endfor %}
         <tr class="url-row">
           <td><input name="url" value="" class="mono" spellcheck="false" placeholder="discord://webhook_id/webhook_token" aria-label="Apprise URL"><small class="check"></small></td>
           <td><input name="tags" value="" aria-label="Tags"></td>
-          <td><input type="hidden" name="options" value="{}"><button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
+          <td><input type="hidden" name="options" value="{}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
         </tr>
       </tbody>
     </table>
@@ -79,17 +79,27 @@
   <div class="actions"><button class="primary">Save recipient</button><a class="button" href="/recipients">Back</a></div>
 </form>
 
-<dialog id="builder">
+<dialog id="builder" aria-labelledby="builder-title">
   <form method="dialog" class="builder">
-    <div class="heading"><h2>Build an Apprise URL</h2><button value="cancel" class="small" aria-label="Close">✕</button></div>
-    <label>Service <input id="service-search" list="service-list" placeholder="Type to search, e.g. Discord" autocomplete="off"></label>
-    <datalist id="service-list"></datalist>
-    <div id="service-info" class="muted"></div>
-    <div id="token-fields"></div>
-    <details id="arg-box" hidden><summary>Optional settings</summary><div id="arg-fields"></div></details>
-    <label>Result <input id="built-url" class="mono" readonly></label>
-    <p id="template-label" class="muted"></p>
-    <div class="actions"><button value="cancel">Cancel</button><button id="use-url" value="ok" class="primary" disabled>Add this URL</button></div>
+    <div class="heading"><h2 id="builder-title">Add a notification service</h2><button value="cancel" class="small" aria-label="Close">✕</button></div>
+    <div id="picker">
+      <label>Find a service <input id="service-search" type="search" placeholder="Discord, Telegram, email, ntfy…" autocomplete="off"></label>
+      <p class="muted" id="service-count"></p>
+      <ul id="service-list" class="services" role="listbox" aria-label="Services"></ul>
+    </div>
+    <div id="service-form" hidden>
+      <div class="heading">
+        <div><strong id="service-name"></strong> <span id="service-info" class="muted"></span></div>
+        <button type="button" id="change-service" class="small">Choose another service</button>
+      </div>
+      <div id="token-fields" class="fields"></div>
+      <details id="arg-box"><summary>Options for this service</summary><div id="arg-fields" class="fields"></div></details>
+      <details id="kwarg-box"><summary>Extra key/value settings</summary><div id="kwarg-fields" class="fields"></div></details>
+      <details id="common-box"><summary>General options (retries, timeouts, message size…)</summary><div id="common-fields" class="fields"></div></details>
+      <label>Apprise URL <input id="built-url" class="mono" readonly></label>
+      <p id="build-status" class="check" role="status"></p>
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button id="use-url" value="ok" class="primary" disabled>Use this</button></div>
   </form>
 </dialog>
 {% endblock %}

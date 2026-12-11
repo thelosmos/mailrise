@@ -168,6 +168,7 @@ def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
             'tls_certfile': '/certs/a.pem',
             'tls_keyfile': '/certs/a.key',
             'smtp_hostname': 'mail.example.com',
+            'smtp_enabled': 'on',
             'import_code': '',
         },
     )
@@ -336,3 +337,96 @@ def test_unknown_mailrise_options_survive() -> None:
         'future_option': 1,
         'match': {'later': 'y', 'from': 'x'},
     }
+
+
+def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
+    """The Inputs page and Logins page write the http section."""
+    csrf = _login(client)
+    (tmp_path / 'config').mkdir()
+    conf = tmp_path / 'config' / 'mailrise.conf'
+    conf.write_text('configs:\n  a:\n    urls: [json://localhost]\n')
+    base = {'csrf': csrf, 'tls_mode': 'off', 'http_enabled': 'on', 'http_port': '8000'}
+    res = client.post('/server', data=base)  # SMTP off, API on
+    assert res.status_code == 200, res.text
+    res = client.post(
+        '/logins',
+        data={
+            'csrf': csrf,
+            'kind': 'http',
+            'action': 'save',
+            'username': 'ha',
+            'password': 'pw',
+        },
+    )
+    assert res.status_code == 200, res.text
+    client.post('/logins', data={'csrf': csrf, 'kind': 'http', 'action': 'add_token'})
+    doc = MailriseFile.from_text(conf.read_text())
+    assert doc.data['smtp'] == {'enabled': False}
+    assert doc.data['http']['listen'] == {'port': 8000}
+    assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
+    (token,) = doc.data['http']['auth']['tokens']
+    assert 'apprise://' in client.get('/server').text
+    client.post(
+        '/logins',
+        data={'csrf': csrf, 'kind': 'http', 'action': 'delete_token', 'token': token},
+    )
+    doc = MailriseFile.from_text(conf.read_text())
+    assert 'tokens' not in doc.data['http']['auth']
+    # Turning both inputs off is refused by Mailrise's own validation.
+    res = client.post('/server', data={'csrf': csrf, 'tls_mode': 'off'})
+    assert res.status_code == 400 and 'turned off' in res.text
+    # Turning the API off keeps its settings for later.
+    res = client.post(
+        '/server', data={**base, 'http_enabled': '', 'smtp_enabled': 'on'}
+    )
+    assert res.status_code == 200
+    doc = MailriseFile.from_text(conf.read_text())
+    assert doc.data['http']['enabled'] is False
+    assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
+
+
+def test_service_form_round_trip() -> None:
+    """URLs open into form fields and are rebuilt by Apprise itself."""
+    # pylint: disable=import-outside-toplevel
+    from mailrise_web import catalog
+
+    parsed = catalog.parse_url('pover://ukey123@tokenabc/dev1/dev2?priority=high')
+    assert parsed['tokens']['user_key'] == 'ukey123'
+    assert parsed['tokens']['targets'] == ['dev1', 'dev2']
+    assert parsed['args'] == {'priority': 'high'}
+    url = catalog.build_url(parsed['schema'], parsed['tokens'], parsed['args'])
+    assert url == 'pover://ukey123@tokenabc/dev1/dev2/?priority=high'
+
+    url = catalog.build_url(
+        'discord', {'webhook_id': '123456', 'webhook_token': 'abc'}, {'tts': 'yes'}
+    )
+    assert url == 'discord://123456/abc/?tts=yes'
+    parsed = catalog.parse_url('json://u:p@host:8080/path?+X-Head=1')
+    assert parsed['kwargs'] == {'headers': {'X-Head': '1'}}
+    url = catalog.build_url('json', parsed['tokens'], {}, parsed['kwargs'])
+    assert url == 'json://u:p@host:8080/path?+X-Head=1'
+
+    with pytest.raises(ValueError, match='Fill in: Webhook ID, Webhook Token'):
+        catalog.build_url('discord', {}, {})
+    with pytest.raises(ValueError):
+        catalog.parse_url('nosuch://x')
+
+
+def test_service_form_api(client: TestClient) -> None:
+    """The browser asks the server to parse and build URLs."""
+    csrf = _login(client)
+    headers = {'X-CSRF-Token': csrf}
+    res = client.post(
+        '/api/build-url',
+        headers=headers,
+        json={'schema': 'ntfy', 'tokens': {'host': 'ntfy.sh', 'targets': 'alerts'}},
+    )
+    assert res.json() == {'ok': True, 'url': 'ntfy://ntfy.sh/alerts'}
+    res = client.post(
+        '/api/parse-url', headers=headers, json={'url': 'ntfy://ntfy.sh/a'}
+    )
+    assert res.json()['ok'] and res.json()['service'] == 'ntfy'
+    assert client.post('/api/build-url', json={}).status_code == 403
+    services = client.get('/api/services').json()['services']
+    discord = next(s for s in services if s['name'] == 'Discord')
+    assert {t['key'] for t in discord['tokens']} >= {'webhook_id', 'webhook_token'}

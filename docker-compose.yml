@@ -26,6 +26,7 @@ services:
     ports:
       - "8025:8025"   # SMTP
       - "8443:8443"   # web interface (HTTPS)
+      - "8000:8000"   # Apprise API input, if turned on under Inputs
     volumes:
       - config:/config   # mailrise.conf, written by the web interface
       - data:/data       # admin login, session key, certificate, backups

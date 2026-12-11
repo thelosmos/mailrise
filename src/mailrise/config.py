@@ -58,6 +58,30 @@ class TLSMode(Enum):
     STARTTLSREQUIRE = 'STARTTLS, required'
 
 
+class HttpApiConfig(NamedTuple):
+    """Settings for the Apprise-API-compatible HTTP input.
+
+    Attributes:
+        host: The network address to listen on ('' for all).
+        port: The network port to listen on.
+        certfile: TLS certificate chain file; with keyfile, serve HTTPS.
+        keyfile: TLS private key file.
+        logins: HTTP basic auth logins (user -> password).
+        tokens: Bearer tokens that are accepted instead of a login.
+    """
+    host: str = ''
+    port: int = 8000
+    certfile: typ.Optional[str] = None
+    keyfile: typ.Optional[str] = None
+    logins: typ.Mapping[str, str] = {}
+    tokens: typ.Tuple[str, ...] = ()
+
+    @property
+    def auth_required(self) -> bool:
+        """True if requests must authenticate."""
+        return bool(self.logins or self.tokens)
+
+
 class MailriseConfig(NamedTuple):
     """Configuration data for a Mailrise instance.
 
@@ -69,6 +93,8 @@ class MailriseConfig(NamedTuple):
         tls_certfile: The path to the TLS certificate chain file.
         tls_keyfile: The path to the TLS key file.
         smtp_hostname: The advertised SMTP server hostname.
+        smtp_enabled: Whether to run the SMTP server.
+        http: Settings for the Apprise API input, or None if it is off.
         senders: A list of notification targets, each with a [key, sender]
             tuple, where key contains username and domain patterns that can be
             matched by fnmatch and sender is the Sender instance itself.
@@ -82,6 +108,8 @@ class MailriseConfig(NamedTuple):
     smtp_hostname: typ.Optional[str]
     router: Router
     authenticator: typ.Optional[AuthenticatorType]
+    smtp_enabled: bool = True
+    http: typ.Optional[HttpApiConfig] = None
 
 
 class MailriseImportedCode(NamedTuple):
@@ -148,6 +176,15 @@ def load_config(logger: Logger, file: typ.TextIO) -> MailriseConfig:
     if not authenticator:
         authenticator = _load_authenticator(yml_smtp.get('auth', {}))
 
+    smtp_enabled = yml_smtp.get('enabled', True)
+    if not isinstance(smtp_enabled, bool):
+        logger.critical('smtp.enabled must be true or false')
+        raise SystemExit(1)
+    http = _load_http(logger, yml.get('http'))
+    if not smtp_enabled and http is None:
+        logger.critical('Both the SMTP server and the HTTP API are turned off')
+        raise SystemExit(1)
+
     return MailriseConfig(
         logger=logger,
         listen_host=yml_listen.get('host', ''),
@@ -157,7 +194,52 @@ def load_config(logger: Logger, file: typ.TextIO) -> MailriseConfig:
         tls_keyfile=tls_keyfile,
         smtp_hostname=yml_smtp.get('hostname', None),
         router=router,
-        authenticator=authenticator
+        authenticator=authenticator,
+        smtp_enabled=smtp_enabled,
+        http=http,
+    )
+
+
+def _load_http(logger: Logger, node: typ.Any) -> typ.Optional[HttpApiConfig]:
+    """Load the `http` section, which configures the Apprise API input."""
+    if node is None:
+        return None
+    if not isinstance(node, dict):
+        logger.critical('The http node is not a YAML mapping')
+        raise SystemExit(1)
+    if not node.get('enabled', True):
+        return None
+
+    listen = node.get('listen') or {}
+    tls = node.get('tls') or {}
+    auth = node.get('auth') or {}
+    if not all(isinstance(n, dict) for n in (listen, tls, auth)):
+        logger.critical('http.listen, http.tls and http.auth must be mappings')
+        raise SystemExit(1)
+    try:
+        port = int(listen.get('port', 8000))
+    except (TypeError, ValueError) as exc:
+        logger.critical('Invalid HTTP API port: %s', listen.get('port'))
+        raise SystemExit(1) from exc
+    certfile = tls.get('certfile') or None
+    keyfile = tls.get('keyfile') or None
+    if bool(certfile) != bool(keyfile):
+        logger.critical('HTTP API TLS needs both a certificate file and a key file')
+        raise SystemExit(1)
+    basic = auth.get('basic') or {}
+    tokens = auth.get('tokens') or []
+    if isinstance(tokens, str):
+        tokens = [tokens]
+    if not isinstance(basic, dict) or not isinstance(tokens, list):
+        logger.critical('http.auth.basic must be a mapping and http.auth.tokens a list')
+        raise SystemExit(1)
+    return HttpApiConfig(
+        host=str(listen.get('host', '') or ''),
+        port=port,
+        certfile=certfile,
+        keyfile=keyfile,
+        logins={str(u): str(p) for u, p in basic.items()},
+        tokens=tuple(str(t) for t in tokens if t),
     )
 
 

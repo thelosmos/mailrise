@@ -356,6 +356,21 @@ class MailriseFile:
             'tls_keyfile': to_field(tls.get('keyfile')),
             'smtp_hostname': to_field(smtp.get('hostname')),
             'import_code': to_field(self.data.get('import_code')),
+            'smtp_enabled': '' if smtp.get('enabled', True) is False else 'on',
+            **self._http_fields(),
+        }
+
+    def _http_fields(self) -> dict[str, str]:
+        http = self._section('http')
+        listen: dict[str, typ.Any] = _sub(http, 'listen')
+        tls: dict[str, typ.Any] = _sub(http, 'tls')
+        enabled = bool(http) and http.get('enabled', True) is not False
+        return {
+            'http_enabled': 'on' if enabled else '',
+            'http_host': to_field(listen.get('host')),
+            'http_port': to_field(listen.get('port')),
+            'http_certfile': to_field(tls.get('certfile')),
+            'http_keyfile': to_field(tls.get('keyfile')),
         }
 
     def set_server(self, values: dict[str, str]) -> list[str]:
@@ -394,12 +409,93 @@ class MailriseFile:
         smtp['hostname'] = from_field(values.get('smtp_hostname', '').strip()) or None
         self._set_section('smtp', smtp)
 
+        if values.get('smtp_enabled'):
+            smtp.pop('enabled', None)
+        else:
+            smtp['enabled'] = False
+        self._set_section('smtp', smtp)
+        errors.extend(self._set_http(values))
+
         code = values.get('import_code', '').strip()
         if code:
             self.data['import_code'] = from_field(code)
         else:
             self.data.pop('import_code', None)
         return errors
+
+    def _set_http(self, values: dict[str, str]) -> list[str]:
+        errors = []
+        http = self._section('http')
+        listen: dict[str, typ.Any] = _sub(http, 'listen')
+        tls: dict[str, typ.Any] = _sub(http, 'tls')
+        listen['host'] = from_field(values.get('http_host', '').strip()) or None
+        port = values.get('http_port', '').strip()
+        if (
+            port
+            and not EnvVar.parse(port)
+            and not (port.isdigit() and 0 < int(port) < 65536)
+        ):
+            errors.append('The HTTP API port must be a number from 1 to 65535.')
+        elif port:
+            listen['port'] = EnvVar.parse(port) or int(port)
+        else:
+            listen.pop('port', None)
+        tls['certfile'] = from_field(values.get('http_certfile', '').strip()) or None
+        tls['keyfile'] = from_field(values.get('http_keyfile', '').strip()) or None
+        if bool(tls['certfile']) != bool(tls['keyfile']):
+            errors.append('HTTPS for the API needs both a certificate and a key file.')
+        http['listen'] = {k: v for k, v in listen.items() if v not in (None, '')}
+        http['tls'] = {k: v for k, v in tls.items() if v not in (None, '')}
+        enabled = bool(values.get('http_enabled'))
+        if enabled:
+            http.pop('enabled', None)
+        else:
+            http['enabled'] = False
+        cleaned = {k: v for k, v in http.items() if v not in (None, '', {})}
+        if not enabled and set(cleaned) == {'enabled'}:
+            cleaned = {}
+        if cleaned:
+            self.data['http'] = cleaned
+        else:
+            self.data.pop('http', None)
+        return errors
+
+    # HTTP API logins and tokens
+    def _http_auth(self) -> dict[str, typ.Any]:
+        auth = self._section('http').get('auth')
+        return dict(auth) if isinstance(auth, dict) else {}
+
+    def _set_http_auth(self, auth: dict[str, typ.Any]) -> None:
+        http = self._section('http')
+        auth = {k: v for k, v in auth.items() if v not in (None, [], {})}
+        if auth:
+            http['auth'] = auth
+        else:
+            http.pop('auth', None)
+        if http:
+            self.data['http'] = http
+        else:
+            self.data.pop('http', None)
+
+    def http_logins(self) -> dict[str, typ.Any]:
+        """HTTP API basic auth logins: user -> password (str or EnvVar)."""
+        basic = self._http_auth().get('basic')
+        return dict(basic) if isinstance(basic, dict) else {}
+
+    def set_http_logins(self, logins: dict[str, typ.Any]) -> None:
+        """Replace the HTTP API basic auth logins."""
+        self._set_http_auth({**self._http_auth(), 'basic': logins})
+
+    def http_tokens(self) -> list[typ.Any]:
+        """Bearer tokens accepted by the HTTP API."""
+        tokens = self._http_auth().get('tokens')
+        if isinstance(tokens, (str, EnvVar)):
+            return [tokens]
+        return list(tokens) if isinstance(tokens, list) else []
+
+    def set_http_tokens(self, tokens: list[typ.Any]) -> None:
+        """Replace the HTTP API bearer tokens."""
+        self._set_http_auth({**self._http_auth(), 'tokens': tokens})
 
     # SMTP logins
     def logins(self) -> dict[str, typ.Any]:
@@ -432,6 +528,11 @@ class MailriseFile:
     def set_recipients(self, recipients: list[Recipient]) -> None:
         """Replace the `configs:` entries, keeping their order."""
         self.data['configs'] = {r.key: r.to_yaml() for r in recipients}
+
+
+def _sub(node: dict[str, typ.Any], key: str) -> dict[str, typ.Any]:
+    value = node.get(key)
+    return dict(value) if isinstance(value, dict) else {}
 
 
 def _resolve_placeholders(data: typ.Any) -> typ.Any:

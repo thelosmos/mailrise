@@ -7,6 +7,11 @@ Unreleased
 
 - Add ``mailrise.match`` rules to choose a configuration by sender and subject
 - Run flake8 and mypy in CI
+- Add a configuration web interface (``mailrise --web``) and reload the
+  configuration file when it changes
+- Add an Apprise-API-compatible HTTP input (``http:``) and ``smtp.enabled``
+- Web interface: Inputs page for SMTP and the Apprise API, API logins and
+  tokens, and a guided form for every Apprise service
 
 Version 1.4.0
 =============

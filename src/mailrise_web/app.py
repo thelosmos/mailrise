@@ -180,6 +180,7 @@ def create_app(
                 'flashes': request.session.pop('flash', []),
                 'user': request.session.get('user'),
                 'path': request.url.path,
+                'request_host': request.url.hostname or 'mailrise',
             }
         )
         return templates.TemplateResponse(
@@ -224,6 +225,12 @@ def create_app(
             'tls_keyfile',
             'smtp_hostname',
             'import_code',
+            'smtp_enabled',
+            'http_enabled',
+            'http_host',
+            'http_port',
+            'http_certfile',
+            'http_keyfile',
         )
         return any(before.get(k) != after.get(k) for k in keys)
 
@@ -420,15 +427,28 @@ def create_app(
 
     # ---- SMTP logins ----
 
+    def logins_page_response(
+        request: Request, doc: MailriseFile, errors: list[str], status_code: int = 200
+    ):
+        return render(
+            request,
+            'logins.html',
+            logins=doc.logins(),
+            http_logins=doc.http_logins(),
+            http_tokens=doc.http_tokens(),
+            http_enabled=bool(doc.server().get('http_enabled')),
+            errors=errors,
+            EnvVar=EnvVar,
+            status_code=status_code,
+        )
+
     @app.get('/logins')
     async def logins_page(request: Request):
         user(request)
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
-        return render(
-            request, 'logins.html', logins=doc.logins(), errors=[], EnvVar=EnvVar
-        )
+        return logins_page_response(request, doc, [])
 
     @app.post('/logins')
     async def logins_submit(request: Request):
@@ -437,44 +457,53 @@ def create_app(
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
-        logins = doc.logins()
-        had_auth = bool(logins)
+        kind = 'http' if data.get('kind') == 'http' else 'smtp'
+        label = 'Apprise API' if kind == 'http' else 'SMTP'
+        logins = doc.http_logins() if kind == 'http' else doc.logins()
+        tokens = doc.http_tokens()
+        had_auth = bool(doc.logins())
         action = str(data.get('action', ''))
         username = str(data.get('username', '')).strip()
-        errors = []
+        errors: list[str] = []
         if action == 'delete':
             logins.pop(username, None)
-            message = f'Removed SMTP login "{username}".'
+            message = f'Removed {label} login "{username}".'
+        elif action == 'add_token':
+            tokens.append(secrets.token_urlsafe(24))
+            message = (
+                'Added an API token. Send it as "Authorization: Bearer ' '<token>".'
+            )
+        elif action == 'delete_token':
+            target = str(data.get('token', ''))
+            tokens = [t for t in tokens if str(t) != target]
+            message = 'Removed the API token.'
         else:
             password = str(data.get('password', ''))
-            if not username or any(c.isspace() for c in username):
-                errors.append('Enter a user name without spaces.')
+            if not username or any(c.isspace() or c == ':' for c in username):
+                errors.append('Enter a user name without spaces or colons.')
             elif not password:
                 errors.append(
-                    'Enter a password, or !env_var NAME to read it from the '
-                    'environment.'
+                    'Enter a password, or !env_var NAME to read it from '
+                    'the environment.'
                 )
             else:
                 logins[username] = from_field(password)
-            message = f'Saved SMTP login "{username}".'
+            message = f'Saved {label} login "{username}".'
         if not errors:
-            doc.set_logins(logins)
+            if kind == 'http':
+                doc.set_http_logins(logins)
+                doc.set_http_tokens(tokens)
+            else:
+                doc.set_logins(logins)
             errors = save(doc.to_text()).errors
         if errors:
-            return render(
-                request,
-                'logins.html',
-                logins=doc.logins(),
-                errors=errors,
-                EnvVar=EnvVar,
-                status_code=400,
-            )
+            return logins_page_response(request, doc, errors, status_code=400)
         flash(request, message)
-        if had_auth != bool(logins):
+        if kind == 'smtp' and had_auth != bool(logins):
             flash(
                 request,
-                'Turning SMTP authentication on or off takes effect after '
-                'Mailrise restarts.',
+                'Turning SMTP authentication on or off takes effect '
+                'after Mailrise restarts.',
                 'warn',
             )
         return redirect('/logins')
@@ -676,14 +705,20 @@ def create_app(
             {'apprise': catalog.apprise_version(), 'services': catalog.services()}
         )
 
-    @app.post('/api/check-url')
-    async def api_check_url(request: Request):
+    def api_guard(request: Request) -> typ.Optional[JSONResponse]:
         user(request)
         check_origin(request)
         if not secrets.compare_digest(
             request.headers.get('x-csrf-token', ''), request.session.get('csrf', '')
         ):
             return JSONResponse({'error': 'bad csrf token'}, status_code=403)
+        return None
+
+    @app.post('/api/check-url')
+    async def api_check_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
         body = await request.json()
         url = str(body.get('url', '')).strip()
         if EnvVar.parse(url):
@@ -702,6 +737,35 @@ def create_app(
                 'url': plugin.url(privacy=True),
             }
         )
+
+    @app.post('/api/parse-url')
+    async def api_parse_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
+        body = await request.json()
+        try:
+            parsed = catalog.parse_url(str(body.get('url', '')).strip())
+        except ValueError as exc:
+            return JSONResponse({'ok': False, 'error': str(exc)})
+        return JSONResponse({'ok': True, **parsed})
+
+    @app.post('/api/build-url')
+    async def api_build_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
+        body = await request.json()
+        try:
+            url = catalog.build_url(
+                str(body.get('schema', '')),
+                dict(body.get('tokens') or {}),
+                dict(body.get('args') or {}),
+                dict(body.get('kwargs') or {}),
+            )
+        except ValueError as exc:
+            return JSONResponse({'ok': False, 'error': str(exc)})
+        return JSONResponse({'ok': True, 'url': url})
 
     # ---- raw YAML ----
 

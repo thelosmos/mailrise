@@ -24,7 +24,8 @@ body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-seri
 a { color: var(--accent); }
 code, .mono, .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
 header.top { display: flex; gap: 24px; align-items: center; padding: 10px 24px; background: var(--card); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.brand { font-weight: 700; font-size: 18px; text-decoration: none; color: var(--text); }
+.brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; text-decoration: none; color: var(--text); }
+.brand img { display: block; border-radius: 7px; }
 nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
 nav a { padding: 6px 10px; border-radius: 6px; text-decoration: none; color: var(--muted); }
 nav a[aria-current] { background: var(--bg); color: var(--text); font-weight: 600; }

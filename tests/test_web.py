@@ -545,3 +545,14 @@ def test_theme_switch(client: TestClient) -> None:
         assert res.headers['location'] == '/'
     assert client.cookies.get('msgflock_theme') == 'auto'
     assert client.post('/theme', data={'theme': 'dark'}).status_code == 403
+
+
+def test_logo_and_favicon(client) -> None:
+    """The MsgFlock icon is in the header and the favicon is served."""
+    page = client.get('/login').text
+    assert '/static/msgflock-icon.svg' in page
+    assert 'rel="icon"' in page
+    favicon = client.get('/favicon.ico')
+    assert favicon.status_code == 200
+    assert favicon.content == (Path(__file__).parent.parent / 'src' / 'msgflock_web'
+                               / 'static' / 'favicon.ico').read_bytes()

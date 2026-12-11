@@ -1,5 +1,10 @@
-.. image:: https://raw.githubusercontent.com/thelosmos/msgflock/main/src/msgflock/asset/msgflock-logo.png
-  :alt: MsgFlock logo
+.. image:: docs/logo/msgflock-wordmark-light-bg.svg#gh-light-mode-only
+  :alt: MsgFlock
+  :width: 320
+
+.. image:: docs/logo/msgflock-wordmark-dark-bg.svg#gh-dark-mode-only
+  :alt: MsgFlock
+  :width: 320
 
 
 ========

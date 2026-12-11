@@ -6,12 +6,15 @@
 <meta name="csrf-token" content="{{ csrf }}">
 <meta name="color-scheme" content="{{ {'auto': 'light dark'}.get(theme, theme) }}">
 <title>{% block title %}MsgFlock{% endblock %} · MsgFlock</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/static/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="/">MsgFlock</a>
+  <a class="brand" href="/"><img src="/static/msgflock-icon.svg" alt="" width="28" height="28">MsgFlock</a>
   {% if user %}
   <nav>
     {% set pages = [('/', 'Overview'), ('/recipients', 'Recipients'), ('/server', 'Inputs')] %}

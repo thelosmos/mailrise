@@ -21,6 +21,7 @@ from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
+    FileResponse,
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
@@ -503,6 +504,10 @@ def create_app(
             no_users=not users.configured(),
             status_code=status_code,
         )
+
+    @app.get('/favicon.ico', include_in_schema=False)
+    async def favicon():
+        return FileResponse(_HERE / 'static' / 'favicon.ico')
 
     @app.get('/login')
     async def login_page(request: Request):

@@ -78,6 +78,10 @@ def _parseaddrparts(email: str) -> typ.Tuple[str, str]:
     return user, domain
 
 
+INPUTS = ('smtp', 'api')
+"""The names of Mailrise's inputs, as used by `match.input`."""
+
+
 class _MatchRules(typ.NamedTuple):
     """Conditions an email must meet for a configuration to handle it.
 
@@ -88,13 +92,24 @@ class _MatchRules(typ.NamedTuple):
     Attributes:
         from_: Patterns for the sender's bare email address.
         subject: Patterns for the email subject.
+        input: The inputs the message may arrive through ('smtp', 'api').
+        login: Patterns for the SMTP login, Apprise API login or API token
+            name the message was sent with. Unauthenticated messages never
+            match a login condition.
     """
     from_: typ.List[str] = []
     subject: typ.List[str] = []
+    input: typ.List[str] = []
+    login: typ.List[str] = []
 
-    def matches(self, email: EmailMessage) -> bool:
-        """Check whether an email meets every condition."""
+    def matches(self, email: EmailMessage, source: str = 'smtp',
+                login: typ.Optional[str] = None) -> bool:
+        """Check whether a message meets every condition."""
         _, sender_addr = parseaddr(email.from_)
+        if self.input and source.lower() not in self.input:
+            return False
+        if self.login and (login is None or not _matches_any(login, self.login)):
+            return False
         return (_matches_any(sender_addr or email.from_, self.from_)
                 and _matches_any(email.subject, self.subject))
 
@@ -143,20 +158,22 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
     async def email_to_apprise(
         self, logger: Logger, email: EmailMessage, auth_data: typ.Any, **kwargs) \
             -> typ.AsyncGenerator[AppriseNotification, None]:
+        source = str(kwargs.get('source') or 'smtp')
+        login = kwargs.get('login')
         for addr in email.to:
             try:
                 rcpt = _parsercpt(addr)
             except ValueError:
                 logger.error('Not a valid Mailrise address: %s', addr)
                 continue
-            sender = self.get_sender(rcpt.key, email)
+            sender = self.get_sender(rcpt.key, email, source=source, login=login)
             if sender is None:
                 if self.get_sender(rcpt.key) is None:
                     logger.error('Recipient is not configured: %s', addr)
                 else:
                     logger.warning(
-                        'No configuration for %s matches this sender and subject',
-                        addr)
+                        'No configuration for %s matches this message (input %s, '
+                        'login %s, sender, subject)', addr, source, login or 'none')
                 continue
 
             mapping = {
@@ -180,7 +197,8 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
                 attachments=email.attachments
             )
 
-    def get_sender(self, key: _Key, email: EmailMessage | None = None) \
+    def get_sender(self, key: _Key, email: EmailMessage | None = None,
+                   source: str = 'smtp', login: str | None = None) \
             -> _SimpleSender | None:
         """Find a sender by recipient key.
 
@@ -188,12 +206,15 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
             key: The recipient key to look up.
             email: If given, skip senders whose match rules this email does
                 not meet. If None, match rules are ignored.
+            source: The input the message came through ('smtp' or 'api').
+            login: The login or API token name it was sent with, if any.
         """
         return next(
             (sender for (pattern_key, sender) in self.senders
              if fnmatchcase(key.user, pattern_key.user)
              and fnmatchcase(key.domain, pattern_key.domain)
-             and (email is None or sender.match.matches(email))), None)
+             and (email is None or sender.match.matches(email, source, login))),
+            None)
 
 
 def load_from_yaml(logger: Logger, configs_node: dict[str, typ.Any]) -> SimpleRouter:
@@ -264,7 +285,7 @@ def _load_match_rules(logger: Logger, key: str, node: typ.Any) -> _MatchRules:
     if not isinstance(node, dict):
         logger.critical("'match' in YAML config node '%s' is not a mapping", key)
         raise SystemExit(1)
-    unknown = set(node) - {'from', 'subject'}
+    unknown = set(node) - {'from', 'subject', 'input', 'login'}
     if unknown:
         logger.critical(
             "Unknown 'match' option(s) in YAML config node '%s': %s",
@@ -284,4 +305,12 @@ def _load_match_rules(logger: Logger, key: str, node: typ.Any) -> _MatchRules:
             'strings', field, key)
         raise SystemExit(1)
 
-    return _MatchRules(from_=patterns('from'), subject=patterns('subject'))
+    inputs = [i.lower() for i in patterns('input')]
+    bad = [i for i in inputs if i not in INPUTS]
+    if bad:
+        logger.critical(
+            "'match.input' in YAML config node '%s' must be one of %s, not: %s",
+            key, ', '.join(INPUTS), ', '.join(bad))
+        raise SystemExit(1)
+    return _MatchRules(from_=patterns('from'), subject=patterns('subject'),
+                       input=inputs, login=patterns('login'))

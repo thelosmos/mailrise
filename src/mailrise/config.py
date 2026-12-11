@@ -67,14 +67,15 @@ class HttpApiConfig(NamedTuple):
         certfile: TLS certificate chain file; with keyfile, serve HTTPS.
         keyfile: TLS private key file.
         logins: HTTP basic auth logins (user -> password).
-        tokens: Bearer tokens that are accepted instead of a login.
+        tokens: Bearer tokens that are accepted instead of a login (name ->
+            token). Tokens given as a plain list are named token1, token2...
     """
     host: str = ''
     port: int = 8000
     certfile: typ.Optional[str] = None
     keyfile: typ.Optional[str] = None
     logins: typ.Mapping[str, str] = {}
-    tokens: typ.Tuple[str, ...] = ()
+    tokens: typ.Mapping[str, str] = {}
 
     @property
     def auth_required(self) -> bool:
@@ -230,8 +231,13 @@ def _load_http(logger: Logger, node: typ.Any) -> typ.Optional[HttpApiConfig]:
     tokens = auth.get('tokens') or []
     if isinstance(tokens, str):
         tokens = [tokens]
-    if not isinstance(basic, dict) or not isinstance(tokens, list):
-        logger.critical('http.auth.basic must be a mapping and http.auth.tokens a list')
+    if isinstance(tokens, list):
+        tokens = {f'token{i}': t for i, t in enumerate(tokens, 1)}
+    if not isinstance(basic, dict) or not isinstance(tokens, dict):
+        logger.critical(
+            'http.auth.basic must be a mapping and http.auth.tokens a list or a'
+            ' mapping of names to tokens'
+        )
         raise SystemExit(1)
     return HttpApiConfig(
         host=str(listen.get('host', '') or ''),
@@ -239,7 +245,7 @@ def _load_http(logger: Logger, node: typ.Any) -> typ.Optional[HttpApiConfig]:
         certfile=certfile,
         keyfile=keyfile,
         logins={str(u): str(p) for u, p in basic.items()},
-        tokens=tuple(str(t) for t in tokens if t),
+        tokens={str(n): str(t) for n, t in tokens.items() if t},
     )
 
 

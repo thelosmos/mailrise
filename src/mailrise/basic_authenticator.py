@@ -23,7 +23,10 @@ class BasicAuthenticator(typ.NamedTuple):
         username = auth_data.login.decode("utf-8")
         password = auth_data.password.decode("utf-8")
         success = self.logins.get(username) == password
-        return smtp.AuthResult(success=success)
+        # Keep the login, so routing can match on it (session.login_data).
+        return smtp.AuthResult(
+            success=success, auth_data=auth_data if success else None
+        )
 
     def __str__(self) -> str:
         return f'Basic({len(self.logins)})'

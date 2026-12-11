@@ -18,11 +18,12 @@ What it does
   installed Apprise supports (about 200), with every field and option Apprise
   lists for it. "Edit" opens an existing URL back into the same form. URLs are
   built and checked by Apprise itself, so what you save is always valid. "Send test notification" sends straight through Apprise.
+  Below the recipient list, "Which recipient gets a message?" tries an
+  address, input, login, sender and subject against the saved file and shows
+  which recipient would take it, and why the others were skipped. Nothing is
+  sent.
 - **Inputs**: turn the SMTP server and the Apprise API on or off, and set
   each one's address, port and TLS, plus ``import_code``.
-  Below the list, "Which recipient gets a message?" tries an address, input,
-  login, sender and subject against the saved file and shows which recipient
-  would take it, and why the others were skipped. Nothing is sent.
 - **Logins**: SMTP logins, and Apprise API logins and named bearer tokens.
 - **YAML**: the whole file in a text editor, for anything else. Saving here
   keeps your comments; saving from the other pages rewrites the file without

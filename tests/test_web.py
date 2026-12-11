@@ -13,16 +13,16 @@ pytest.importorskip('fastapi')
 # pylint: disable=wrong-import-position,redefined-outer-name
 from fastapi.testclient import TestClient  # noqa: E402
 
-from mailrise_web.app import create_app  # noqa: E402
-from mailrise_web.configfile import EnvVar, MailriseFile, validate_text  # noqa: E402
-from mailrise_web.settings import Settings  # noqa: E402
+from msgflock_web.app import create_app  # noqa: E402
+from msgflock_web.configfile import EnvVar, MsgFlockFile, validate_text  # noqa: E402
+from msgflock_web.settings import Settings  # noqa: E402
 
 PASSWORD = 'correct horse battery'
 
 
 def _settings(tmp_path: Path, **kw: typ.Any) -> Settings:
     values: dict[str, typ.Any] = dict(
-        config_path=tmp_path / 'config' / 'mailrise.conf',
+        config_path=tmp_path / 'config' / 'msgflock.conf',
         data_dir=tmp_path / 'data',
         host='127.0.0.1',
         port=0,
@@ -48,7 +48,7 @@ def _csrf(html: str) -> str:
 
 @pytest.fixture
 def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv('MAILRISE_WEB_INSECURE_COOKIES', '1')
+    monkeypatch.setenv('MSGFLOCK_WEB_INSECURE_COOKIES', '1')
     saved = []
     app = create_app(_settings(tmp_path), on_saved=lambda: saved.append(1))
     with TestClient(app) as test_client:
@@ -96,7 +96,7 @@ def test_csrf_required(client: TestClient) -> None:
 
 
 def test_recipient_round_trip(client: TestClient, tmp_path: Path) -> None:
-    """Adding a recipient writes YAML that Mailrise loads, and reloads it."""
+    """Adding a recipient writes YAML that MsgFlock loads, and reloads it."""
     csrf = _login(client)
     res = client.post(
         '/recipients/save',
@@ -117,9 +117,9 @@ def test_recipient_round_trip(client: TestClient, tmp_path: Path) -> None:
     assert 'Saved recipient' in res.text
     assert client.saved  # type: ignore[attr-defined]
 
-    text = (tmp_path / 'config' / 'mailrise.conf').read_text()
+    text = (tmp_path / 'config' / 'msgflock.conf').read_text()
     assert '!env_var DISCORD_URL' in text
-    doc = MailriseFile.from_text(text)
+    doc = MsgFlockFile.from_text(text)
     (recipient,) = doc.recipients()
     assert recipient.urls[0].tags == ['home', 'lab']
     assert recipient.urls[1].url == EnvVar('DISCORD_URL')
@@ -148,14 +148,14 @@ def test_invalid_url_is_rejected(client: TestClient, tmp_path: Path) -> None:
     )
     assert res.status_code == 400
     assert 'does not recognise' in res.text
-    assert not (tmp_path / 'config' / 'mailrise.conf').exists()
+    assert not (tmp_path / 'config' / 'msgflock.conf').exists()
 
 
 def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
     """Server settings and SMTP logins end up in the right YAML sections."""
     csrf = _login(client)
     (tmp_path / 'config').mkdir()
-    (tmp_path / 'config' / 'mailrise.conf').write_text(
+    (tmp_path / 'config' / 'msgflock.conf').write_text(
         'configs:\n  a:\n    urls: [json://localhost]\n'
     )
     res = client.post(
@@ -178,7 +178,7 @@ def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
         data={'csrf': csrf, 'action': 'save', 'username': 'dev', 'password': 'pw'},
     )
     assert res.status_code == 200
-    doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
+    doc = MsgFlockFile.from_text((tmp_path / 'config' / 'msgflock.conf').read_text())
     assert doc.data['listen'] == {'port': 2525}
     assert doc.data['tls'] == {
         'mode': 'starttls',
@@ -210,7 +210,7 @@ def test_raw_yaml_backups_and_restore(client: TestClient, tmp_path: Path) -> Non
     for text in (first, second):
         res = client.post('/yaml', data={'csrf': csrf, 'action': 'save', 'text': text})
         assert res.status_code == 200
-    assert (tmp_path / 'config' / 'mailrise.conf').read_text() == second
+    assert (tmp_path / 'config' / 'msgflock.conf').read_text() == second
     res = client.post(
         '/yaml', data={'csrf': csrf, 'action': 'save', 'text': 'configs: 3'}
     )
@@ -218,7 +218,7 @@ def test_raw_yaml_backups_and_restore(client: TestClient, tmp_path: Path) -> Non
     backups = sorted((tmp_path / 'data' / 'backups').iterdir())
     assert len(backups) == 1 and backups[0].read_text() == first
     client.post('/backups/restore', data={'csrf': csrf, 'name': backups[0].name})
-    assert (tmp_path / 'config' / 'mailrise.conf').read_text() == first
+    assert (tmp_path / 'config' / 'msgflock.conf').read_text() == first
     res = client.post(
         '/backups/restore', data={'csrf': csrf, 'name': '../../etc/passwd'}
     )
@@ -242,7 +242,7 @@ def test_services_api(client: TestClient) -> None:
 
 def test_setup_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Without a preset password, the first account needs the logged token."""
-    monkeypatch.setenv('MAILRISE_WEB_INSECURE_COOKIES', '1')
+    monkeypatch.setenv('MSGFLOCK_WEB_INSECURE_COOKIES', '1')
     settings = _settings(tmp_path, admin_password='')
     with TestClient(create_app(settings)) as client:
         page = client.get('/')
@@ -263,7 +263,7 @@ def test_setup_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_preserves_unknown_url_options() -> None:
     """Per-URL Apprise options that the form doesn't show survive a save."""
-    doc = MailriseFile.from_text(
+    doc = MsgFlockFile.from_text(
         'configs:\n  a:\n    urls:\n      - json://localhost:\n          - tag: x\n'
         '            format: html\n'
     )
@@ -287,7 +287,7 @@ def test_env_var_field_parsing() -> None:
 
 
 def test_match_filters_round_trip(client: TestClient, tmp_path: Path) -> None:
-    """Sender and subject filters are saved where Mailrise reads them."""
+    """Sender and subject filters are saved where MsgFlock reads them."""
     csrf = _login(client)
     common = {
         'csrf': csrf,
@@ -314,26 +314,26 @@ def test_match_filters_round_trip(client: TestClient, tmp_path: Path) -> None:
         '/recipients/save', data={**common, 'original': '', 'key': 'cameras*'}
     )
     assert res.status_code == 200, res.text
-    doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
-    assert doc.data['configs']['cameras']['mailrise']['match'] == {
+    doc = MsgFlockFile.from_text((tmp_path / 'config' / 'msgflock.conf').read_text())
+    assert doc.data['configs']['cameras']['msgflock']['match'] == {
         'from': '*@frontdoor.lan',
         'subject': ['*motion*', '*person*'],
     }
-    assert 'match' not in doc.data['configs']['cameras*']['mailrise']
+    assert 'match' not in doc.data['configs']['cameras*']['msgflock']
     first, second = doc.recipients()
     assert first.match_subject == ['*motion*', '*person*'] and not second.match_from
     page = client.get('/recipients/edit', params={'key': 'cameras'})
     assert '*@frontdoor.lan' in page.text
 
 
-def test_unknown_mailrise_options_survive() -> None:
-    """Keys under `mailrise:` that the form doesn't know are kept."""
-    doc = MailriseFile.from_text(
-        'configs:\n  a:\n    urls: [json://localhost]\n    mailrise:\n'
+def test_unknown_msgflock_options_survive() -> None:
+    """Keys under `msgflock:` that the form doesn't know are kept."""
+    doc = MsgFlockFile.from_text(
+        'configs:\n  a:\n    urls: [json://localhost]\n    msgflock:\n'
         '      future_option: 1\n      match:\n        from: x\n        later: y\n'
     )
     doc.set_recipients(doc.recipients())
-    assert doc.data['configs']['a']['mailrise'] == {
+    assert doc.data['configs']['a']['msgflock'] == {
         'future_option': 1,
         'match': {'later': 'y', 'from': 'x'},
     }
@@ -343,7 +343,7 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
     """The Inputs page and Logins page write the http section."""
     csrf = _login(client)
     (tmp_path / 'config').mkdir()
-    conf = tmp_path / 'config' / 'mailrise.conf'
+    conf = tmp_path / 'config' / 'msgflock.conf'
     conf.write_text('configs:\n  a:\n    urls: [json://localhost]\n')
     base = {'csrf': csrf, 'tls_mode': 'off', 'http_enabled': 'on', 'http_port': '8000'}
     res = client.post('/server', data=base)  # SMTP off, API on
@@ -362,7 +362,7 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
     add = {'csrf': csrf, 'kind': 'http', 'action': 'add_token', 'token_name': 'ci'}
     assert client.post('/logins', data=add).status_code == 200
     assert client.post('/logins', data=add).status_code == 400  # duplicate name
-    doc = MailriseFile.from_text(conf.read_text())
+    doc = MsgFlockFile.from_text(conf.read_text())
     assert doc.data['smtp'] == {'enabled': False}
     assert doc.data['http']['listen'] == {'port': 8000}
     assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
@@ -377,9 +377,9 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
             'token_name': 'ci',
         },
     )
-    doc = MailriseFile.from_text(conf.read_text())
+    doc = MsgFlockFile.from_text(conf.read_text())
     assert 'tokens' not in doc.data['http']['auth']
-    # Turning both inputs off is refused by Mailrise's own validation.
+    # Turning both inputs off is refused by MsgFlock's own validation.
     res = client.post('/server', data={'csrf': csrf, 'tls_mode': 'off'})
     assert res.status_code == 400 and 'turned off' in res.text
     # Turning the API off keeps its settings for later.
@@ -387,7 +387,7 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
         '/server', data={**base, 'http_enabled': '', 'smtp_enabled': 'on'}
     )
     assert res.status_code == 200
-    doc = MailriseFile.from_text(conf.read_text())
+    doc = MsgFlockFile.from_text(conf.read_text())
     assert doc.data['http']['enabled'] is False
     assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
 
@@ -395,7 +395,7 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
 def test_service_form_round_trip() -> None:
     """URLs open into form fields and are rebuilt by Apprise itself."""
     # pylint: disable=import-outside-toplevel
-    from mailrise_web import catalog
+    from msgflock_web import catalog
 
     parsed = catalog.parse_url('pover://ukey123@tokenabc/dev1/dev2?priority=high')
     assert parsed['tokens']['user_key'] == 'ukey123'
@@ -442,7 +442,7 @@ def test_service_form_api(client: TestClient) -> None:
 def test_input_and_login_conditions(client: TestClient, tmp_path: Path) -> None:
     """The recipient form saves match.input/login, and the tester explains."""
     csrf = _login(client)
-    conf = tmp_path / 'config' / 'mailrise.conf'
+    conf = tmp_path / 'config' / 'msgflock.conf'
     conf.parent.mkdir(exist_ok=True)
     conf.write_text(
         'smtp:\n  auth:\n    basic: {camera: pw}\n'
@@ -477,12 +477,12 @@ def test_input_and_login_conditions(client: TestClient, tmp_path: Path) -> None:
         data={**common, 'key': 'other', 'match_input': ['smtp', 'api']},
     )
     assert res.status_code == 200, res.text
-    doc = MailriseFile.from_text(conf.read_text())
-    assert doc.data['configs']['alerts']['mailrise']['match'] == {
+    doc = MsgFlockFile.from_text(conf.read_text())
+    assert doc.data['configs']['alerts']['msgflock']['match'] == {
         'input': 'api',
         'login': ['token1', 'ci-*'],
     }
-    assert 'match' not in doc.data['configs']['other']['mailrise']
+    assert 'match' not in doc.data['configs']['other']['msgflock']
     (alerts,) = [r for r in doc.recipients() if r.key == 'alerts']
     assert alerts.match_input == ['api'] and alerts.match_login == ['token1', 'ci-*']
     # Move "alerts" in front of the catch-all.
@@ -503,15 +503,15 @@ def test_input_and_login_conditions(client: TestClient, tmp_path: Path) -> None:
 
 
 def test_named_tokens_from_list() -> None:
-    """Tokens written as a list get the names Mailrise gives them."""
-    doc = MailriseFile.from_text('http:\n  auth:\n    tokens: [a, b]\n')
+    """Tokens written as a list get the names MsgFlock gives them."""
+    doc = MsgFlockFile.from_text('http:\n  auth:\n    tokens: [a, b]\n')
     assert doc.http_tokens() == {'token1': 'a', 'token2': 'b'}
     assert ('token2', 'API token') in doc.login_names()
 
 
 def test_build_url_with_list_token_for_a_part() -> None:
     """ntfy://{topic} is filled through the targets list, without a host."""
-    from mailrise_web import catalog
+    from msgflock_web import catalog
 
     url = catalog.build_url('ntfy', {'targets': ['home-alerts']}, {})
     assert 'home-alerts' in url
@@ -530,7 +530,7 @@ def test_theme_switch(client: TestClient) -> None:
         follow_redirects=False,
     )
     assert res.status_code == 303 and res.headers['location'] == '/login?next=x'
-    assert client.cookies.get('mailrise_theme') == 'dark'
+    assert client.cookies.get('msgflock_theme') == 'dark'
     page = client.get('/login')
     assert '<html lang="en" data-theme="dark">' in page.text
     assert 'value="dark" aria-pressed="true"' in page.text
@@ -543,5 +543,5 @@ def test_theme_switch(client: TestClient) -> None:
             follow_redirects=False,
         )
         assert res.headers['location'] == '/'
-    assert client.cookies.get('mailrise_theme') == 'auto'
+    assert client.cookies.get('msgflock_theme') == 'auto'
     assert client.post('/theme', data={'theme': 'dark'}).status_code == 403

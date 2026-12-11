@@ -1,5 +1,5 @@
 """
-Tests for reloading the configuration file while Mailrise is running.
+Tests for reloading the configuration file while MsgFlock is running.
 """
 
 import logging
@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from types import SimpleNamespace
 
-from mailrise.config import load_config
-from mailrise.skeleton import ConfigReloader
+from msgflock.config import load_config
+from msgflock.skeleton import ConfigReloader
 
 _logger = logging.getLogger(__name__)
 
@@ -25,7 +25,7 @@ smtp:
 
 
 def _setup(tmp_path: Path) -> tuple[Path, ConfigReloader, SimpleNamespace]:
-    path = tmp_path / 'mailrise.conf'
+    path = tmp_path / 'msgflock.conf'
     path.write_text(BASE)
     with open(path, encoding='utf-8') as file:
         config = load_config(_logger, file)
@@ -49,7 +49,7 @@ def test_reload_applies_new_recipients_and_logins(tmp_path: Path) -> None:
     _bump(path, BASE.replace('first', 'second').replace('alice', 'bob'))
     assert reloader.check()
     router = controller.handler.config.router
-    assert [str(key) for key, _ in router.senders] == ['second@mailrise.xyz']
+    assert [str(key) for key, _ in router.senders] == ['second@msgflock.local']
     assert controller.SMTP_kwargs['authenticator'].logins == {'bob': 'secret'}
     assert not reloader.check()
 

@@ -14,9 +14,9 @@ pytest.importorskip('starlette')
 # pylint: disable=wrong-import-position,redefined-outer-name
 from starlette.testclient import TestClient  # noqa: E402
 
-import mailrise.http_api as http_api  # noqa: E402
-from mailrise.config import MailriseConfig, load_config  # noqa: E402
-from mailrise.router import AppriseNotification  # noqa: E402
+import msgflock.http_api as http_api  # noqa: E402
+from msgflock.config import MsgFlockConfig, load_config  # noqa: E402
+from msgflock.router import AppriseNotification  # noqa: E402
 
 _logger = logging.getLogger(__name__)
 
@@ -34,11 +34,11 @@ configs:
   alerts:
     urls:
       - json://localhost
-    mailrise:
+    msgflock:
       title_template: "[$type] $subject ($from)"
   cameras:
     urls: [json://localhost]
-    mailrise:
+    msgflock:
       match:
         subject: "*motion*"
   "cameras*":
@@ -48,7 +48,7 @@ configs:
 AUTH = {'Authorization': 'Bearer tok123'}
 
 
-def _config(text: str = CONFIG) -> MailriseConfig:
+def _config(text: str = CONFIG) -> MsgFlockConfig:
     return load_config(_logger, StringIO(text))
 
 
@@ -63,7 +63,7 @@ def sent(monkeypatch: pytest.MonkeyPatch) -> list[AppriseNotification]:
     return captured
 
 
-def _client(config: MailriseConfig) -> TestClient:
+def _client(config: MsgFlockConfig) -> TestClient:
     return TestClient(http_api.create_api(lambda: config))
 
 
@@ -118,7 +118,7 @@ def test_json_notify(sent: list[AppriseNotification]) -> None:
     )
     assert res.status_code == 200, res.text
     (note,) = sent
-    assert note.title == '[failure] Disk full (apprise-api@mailrise.xyz)'
+    assert note.title == '[failure] Disk full (apprise-api@msgflock.local)'
     assert note.body == 'only 1% left'
     assert note.notify_type == 'failure'
     assert note.body_format == 'markdown'
@@ -198,11 +198,11 @@ http:
 configs:
   alerts:
     urls: [json://grafana]
-    mailrise:
+    msgflock:
       match: {input: api, login: grafana}
   "alerts*":
     urls: [json://others]
-    mailrise:
+    msgflock:
       match: {input: api}
   "*":
     urls: [json://smtp]

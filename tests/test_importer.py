@@ -10,8 +10,8 @@ from typing import cast
 import pytest
 from aiosmtpd.smtp import Envelope, Session, SMTP
 
-from mailrise.config import load_config
-from mailrise.router import EmailMessage
+from msgflock.config import load_config
+from msgflock.router import EmailMessage
 
 
 _logger = logging.getLogger(__name__)

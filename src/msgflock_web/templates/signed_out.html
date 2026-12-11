@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Signed out{% endblock %}
+{% block content %}
+<section class="card narrow">
+  <h1>Signed out of MsgFlock</h1>
+  <p class="muted">You are still signed in at your reverse proxy, so opening MsgFlock again signs you back in. An admin can set the proxy's sign-out URL on the Sign-in page to sign out there too.</p>
+  <a class="button" href="/">Open MsgFlock again</a>
+</section>
+{% endblock %}

@@ -25,4 +25,4 @@ jobs:
         name: Build and Push
         uses: ./.github/actions/docker-build
         with:
-          images: thelosmos/mailrise
+          images: thelosmos/msgflock

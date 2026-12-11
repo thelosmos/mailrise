@@ -8,7 +8,7 @@ from typing import Any, AsyncGenerator
 
 from aiosmtpd.smtp import AuthResult
 
-from mailrise.router import AppriseNotification, EmailMessage, Router
+from msgflock.router import AppriseNotification, EmailMessage, Router
 
 
 # The typing and inheritance information is not strictly necessary, but it comes

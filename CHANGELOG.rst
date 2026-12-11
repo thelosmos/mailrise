@@ -2,10 +2,25 @@
 Changelog
 =========
 
-Unreleased
-==========
+Version 2.0.0 (unreleased)
+==========================
 
-This is the first release of the thelosmos/mailrise fork.
+The fork of Mailrise is now called **MsgFlock**. This release is a clean break:
+the old names stop working, except for the old ``mailrise.xyz`` domain. See
+"Coming from Mailrise" in the README for the steps.
+
+- BREAKING: Python packages ``msgflock`` and ``msgflock_web``, commands
+  ``msgflock`` and ``msgflock-web``, the ``msgflock[web]`` extra
+- BREAKING: the per-recipient ``mailrise:`` section is now ``msgflock:``
+- BREAKING: environment variables ``MAILRISE_*`` are now ``MSGFLOCK_*``
+- BREAKING: images ``ghcr.io/thelosmos/msgflock`` and ``thelosmos/msgflock``;
+  default config file ``msgflock.conf``; container user ``msgflock`` (still uid
+  999)
+- Plain recipient names now default to ``@msgflock.local``; mail to
+  ``@mailrise.xyz`` still reaches the same recipients
+- Web interface cookies were renamed, so everyone signs in once more
+
+The changes below came before the rename, in the thelosmos/mailrise fork.
 
 - FIX: Start with Apprise 2.3 and later, which rejected the default asset
   settings; support Apprise 1.4 through 2.x

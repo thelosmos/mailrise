@@ -2,8 +2,8 @@
 Web interface
 =============
 
-Mailrise includes an optional web interface for editing its configuration
-file. It runs inside the Mailrise process, so there is still only one
+MsgFlock includes an optional web interface for editing its configuration
+file. It runs inside the MsgFlock process, so there is still only one
 container, and every change you save is checked and applied immediately.
 
 What it does
@@ -11,7 +11,7 @@ What it does
 
 - **Recipients**: add, edit, reorder and delete the entries under
   ``configs``: the address or wildcard pattern, the conditions a message
-  must meet (``mailrise.match``: input, login or token, sender, subject),
+  must meet (``msgflock.match``: input, login or token, sender, subject),
   the Apprise URLs and their
   tags, the title and body templates, the body format, and any other Apprise
   YAML keys. "Add a service" opens a guided form for any of the services your
@@ -33,28 +33,28 @@ What it does
 - **Send a test email** through the SMTP server, to check the whole path.
 - **Light and dark mode**: the switch at the top right of every page picks
   Auto (follow the device's setting, the default), Light or Dark. The choice
-  is remembered in this browser (a ``mailrise_theme`` cookie).
+  is remembered in this browser (a ``msgflock_theme`` cookie).
 
 Values can be written as ``!env_var NAME [default]`` in any field to read them
 from the environment, as in a hand-written file.
 
-Every save is validated with Mailrise's own configuration loader and with
+Every save is validated with MsgFlock's own configuration loader and with
 Apprise before it is written. Invalid changes are refused with the reason, so
-a typo in the web interface can't stop Mailrise.
+a typo in the web interface can't stop MsgFlock.
 
 Apprise API input
 =================
 
-Besides email, Mailrise can accept notifications over HTTP the way an
+Besides email, MsgFlock can accept notifications over HTTP the way an
 `Apprise API <https://github.com/caronc/apprise-api>`_ server does. Turn it on
 under **Inputs** (or add an ``http:`` section to the config). Anything that can
-notify an Apprise API server can then send to Mailrise, for example:
+notify an Apprise API server can then send to MsgFlock, for example:
 
-- An Apprise URL in another app: ``apprise://user:password@mailrise:8000/alerts``
+- An Apprise URL in another app: ``apprise://user:password@msgflock:8000/alerts``
   (``apprises://`` for HTTPS).
 - ``curl``::
 
-    curl -X POST http://mailrise:8000/notify/alerts -u user:password \
+    curl -X POST http://msgflock:8000/notify/alerts -u user:password \
       -H 'Content-Type: application/json' \
       -d '{"title": "Backup", "body": "Finished", "type": "success"}'
 
@@ -65,8 +65,8 @@ markdown, html), ``tag`` (only notify URLs with that tag), and attachments as
 multipart files or JSON ``attachments: [{filename, base64}]``. ``GET /status``
 answers ``OK``.
 
-Each request is routed exactly like an email to ``<recipient>@mailrise.xyz``:
-the title is the subject, the sender is ``apprise-api@mailrise.xyz``, and the
+Each request is routed exactly like an email to ``<recipient>@msgflock.local``:
+the title is the subject, the sender is ``apprise-api@msgflock.local``, and the
 type works like the ``.failure`` suffix. Only configured recipients can be
 reached; requests can't bring their own Apprise URLs.
 
@@ -82,7 +82,7 @@ Running it
 With Docker Compose, use the ``docker-compose.yml`` in the repository::
 
     docker compose up -d
-    docker compose logs mailrise
+    docker compose logs msgflock
 
 The log shows a one-time **setup token**. Open ``https://<host>:8443``, enter
 the token and choose the admin user name and password (at least 10
@@ -91,26 +91,26 @@ soon as you save a valid one.
 
 With plain Docker::
 
-    docker run -d --name mailrise -e MAILRISE_WEB=1 \
+    docker run -d --name msgflock -e MSGFLOCK_WEB=1 \
       -p 8025:8025 -p 8443:8443 -p 8000:8000 \
-      -v mailrise-config:/config -v mailrise-data:/data \
-      thelosmos/mailrise /config/mailrise.conf
+      -v msgflock-config:/config -v msgflock-data:/data \
+      thelosmos/msgflock /config/msgflock.conf
 
 Mount a *folder* for the configuration (``/config``) rather than a single
 file, so the file can be replaced atomically when you save.
 
 Without Docker, install the extra and pass ``--web``::
 
-    pip install "mailrise[web]"
-    MAILRISE_WEB_DATA=./data mailrise --web ./mailrise.conf
+    pip install "msgflock[web]"
+    MSGFLOCK_WEB_DATA=./data msgflock --web ./msgflock.conf
 
 Applying changes
 ================
 
-Mailrise now reloads its configuration file whenever it changes, whether it was
+MsgFlock now reloads its configuration file whenever it changes, whether it was
 saved from the web interface or edited by hand (and on ``SIGHUP``). New
 recipients, templates and SMTP logins apply to the next connection without a
-restart. If the new file is invalid, Mailrise logs the error and keeps the
+restart. If the new file is invalid, MsgFlock logs the error and keeps the
 previous configuration.
 
 These settings are bound when the SMTP listener starts, so they need a
@@ -125,13 +125,13 @@ Security
 - **Accounts**: users and their roles are kept in ``/data/users.json``, with
   passwords as Argon2 hashes. See `Users, roles and single sign-on`_.
 - **Sessions** are signed, HttpOnly, SameSite=Strict cookies that expire after
-  12 hours (``MAILRISE_WEB_SESSION_HOURS``). Changing a password signs out
+  12 hours (``MSGFLOCK_WEB_SESSION_HOURS``). Changing a password signs out
   that user's other sessions; disabling or deleting a user signs them out at
   once, and a new role applies at their next click. Every form is protected against cross-site request forgery.
 - **Brute force**: five failed logins from one address lock it out for five
   minutes.
 - **HTTPS**: the interface only serves HTTPS by default. Give it a certificate
-  with ``MAILRISE_WEB_CERTFILE`` and ``MAILRISE_WEB_KEYFILE``; otherwise it
+  with ``MSGFLOCK_WEB_CERTFILE`` and ``MSGFLOCK_WEB_KEYFILE``; otherwise it
   generates a self-signed one in ``/data`` (your browser will warn about it
   once).
 
@@ -149,17 +149,17 @@ The web interface has any number of users, each with one role:
   contain passwords and tokens.
 
 The first admin is created with the setup token, or from
-``MAILRISE_WEB_ADMIN_USER`` and ``MAILRISE_WEB_ADMIN_PASSWORD``. Admins add,
+``MSGFLOCK_WEB_ADMIN_USER`` and ``MSGFLOCK_WEB_ADMIN_PASSWORD``. Admins add,
 disable and delete users and reset passwords on the **Users** page. The last
 enabled admin can't be demoted, disabled or deleted.
 
 Upgrading from a version with a single admin moves ``/data/admin.json`` into
 ``users.json`` as an admin (the old file is kept as ``admin.json.migrated``).
 
-**Locked out?** Set ``MAILRISE_WEB_ADMIN_PASSWORD`` and
-``MAILRISE_WEB_ADMIN_RESET=1`` and restart: the ``MAILRISE_WEB_ADMIN_USER``
+**Locked out?** Set ``MSGFLOCK_WEB_ADMIN_PASSWORD`` and
+``MSGFLOCK_WEB_ADMIN_RESET=1`` and restart: the ``MSGFLOCK_WEB_ADMIN_USER``
 account (``admin`` by default) becomes an enabled password admin with that
-password. Remove ``MAILRISE_WEB_ADMIN_RESET`` afterwards.
+password. Remove ``MSGFLOCK_WEB_ADMIN_RESET`` afterwards.
 
 Sign-in settings
 ----------------
@@ -173,7 +173,7 @@ variable that is set and its value, showing secrets only as "set".
 Zitadel, Google, Microsoft Entra and other providers. Create a web client at
 the provider with the redirect URL the page shows
 (``https://<host>/auth/oidc/callback``), and enter the issuer URL, client ID
-and secret. Mailrise reads the provider's discovery document and uses the
+and secret. MsgFlock reads the provider's discovery document and uses the
 authorization code flow with PKCE, state and nonce, and checks the ID token's
 signature, issuer, audience and expiry. The user name comes from
 ``preferred_username`` (or ``email``), and groups from the ``groups`` claim or
@@ -185,8 +185,8 @@ reaches nested claims (Keycloak).
 Tailscale) and passes the user name and groups in headers, by default
 ``Remote-User``, ``Remote-Groups`` and ``Remote-Email``. For Authentik use
 ``X-authentik-username`` and ``X-authentik-groups``. The headers are only
-believed from the addresses in ``MAILRISE_WEB_HEADER_TRUSTED_PROXIES`` (the
-proxy's own address as Mailrise sees it, not ``X-Forwarded-For``) and
+believed from the addresses in ``MSGFLOCK_WEB_HEADER_TRUSTED_PROXIES`` (the
+proxy's own address as MsgFlock sees it, not ``X-Forwarded-For``) and
 ignored, with a warning in the log, from anywhere else. **Make sure nothing
 can reach the web port except through the proxy.** Set the proxy's sign-out
 URL so that "Sign out" also ends the proxy session.
@@ -202,7 +202,7 @@ matches a password account is refused, so a provider can't take over a
 local account.
 
 Once single sign-on works you can turn off password sign-in. If that locks
-you out, set ``MAILRISE_WEB_LOCAL_LOGIN=on`` and restart.
+you out, set ``MSGFLOCK_WEB_LOCAL_LOGIN=on`` and restart.
 
 Behind a reverse proxy
 ----------------------
@@ -212,15 +212,15 @@ in front. Either proxy to the HTTPS port, or turn the interface's own TLS off
 and let the proxy handle it::
 
     environment:
-      MAILRISE_WEB: "1"
-      MAILRISE_WEB_TLS: "off"
-      MAILRISE_WEB_PORT: "8080"
-      MAILRISE_WEB_FORWARDED_ALLOW_IPS: "*"
+      MSGFLOCK_WEB: "1"
+      MSGFLOCK_WEB_TLS: "off"
+      MSGFLOCK_WEB_PORT: "8080"
+      MSGFLOCK_WEB_FORWARDED_ALLOW_IPS: "*"
 
 and in the ``Caddyfile``::
 
-    mailrise.example.com {
-        reverse_proxy mailrise:8080
+    msgflock.example.com {
+        reverse_proxy msgflock:8080
     }
 
 Don't publish port 8080 to the outside when TLS is off. Login cookies are
@@ -232,20 +232,20 @@ Settings
 ==================================== ============= ====================================================
 Variable                             Default       Meaning
 ==================================== ============= ====================================================
-``MAILRISE_WEB``                     off           ``1`` turns the web interface on (same as ``--web``)
-``MAILRISE_WEB_HOST``                ``0.0.0.0``   Address to listen on
-``MAILRISE_WEB_PORT``                ``8443``      Port to listen on
-``MAILRISE_WEB_TLS``                 ``auto``      ``auto`` (HTTPS) or ``off`` (behind a proxy)
-``MAILRISE_WEB_CERTFILE``            (self-signed) Certificate chain file
-``MAILRISE_WEB_KEYFILE``             (self-signed) Private key file
-``MAILRISE_WEB_DATA``                ``/data``     Users, sign-in settings, session key, certificate, backups
-``MAILRISE_WEB_ADMIN_USER``          ``admin``     Admin user name created on first start
-``MAILRISE_WEB_ADMIN_PASSWORD``      (none)        Admin password created on first start
-``MAILRISE_WEB_ADMIN_RESET``         off           ``1`` resets that admin's password at start
-``MAILRISE_WEB_SESSION_HOURS``       ``12``        How long a login lasts
-``MAILRISE_WEB_FORWARDED_ALLOW_IPS`` ``127.0.0.1`` Proxies trusted for ``X-Forwarded-*``
-``MAILRISE_WEB_SMTP_HOST``           ``mailrise``  SMTP host used by "Send a test email"
-``MAILRISE_WEB_BACKUPS``             ``20``        Backups to keep
+``MSGFLOCK_WEB``                     off           ``1`` turns the web interface on (same as ``--web``)
+``MSGFLOCK_WEB_HOST``                ``0.0.0.0``   Address to listen on
+``MSGFLOCK_WEB_PORT``                ``8443``      Port to listen on
+``MSGFLOCK_WEB_TLS``                 ``auto``      ``auto`` (HTTPS) or ``off`` (behind a proxy)
+``MSGFLOCK_WEB_CERTFILE``            (self-signed) Certificate chain file
+``MSGFLOCK_WEB_KEYFILE``             (self-signed) Private key file
+``MSGFLOCK_WEB_DATA``                ``/data``     Users, sign-in settings, session key, certificate, backups
+``MSGFLOCK_WEB_ADMIN_USER``          ``admin``     Admin user name created on first start
+``MSGFLOCK_WEB_ADMIN_PASSWORD``      (none)        Admin password created on first start
+``MSGFLOCK_WEB_ADMIN_RESET``         off           ``1`` resets that admin's password at start
+``MSGFLOCK_WEB_SESSION_HOURS``       ``12``        How long a login lasts
+``MSGFLOCK_WEB_FORWARDED_ALLOW_IPS`` ``127.0.0.1`` Proxies trusted for ``X-Forwarded-*``
+``MSGFLOCK_WEB_SMTP_HOST``           ``msgflock``  SMTP host used by "Send a test email"
+``MSGFLOCK_WEB_BACKUPS``             ``20``        Backups to keep
 ==================================== ============= ====================================================
 
 Sign-in settings (each also on the **Sign-in** page; a variable wins):
@@ -253,24 +253,24 @@ Sign-in settings (each also on the **Sign-in** page; a variable wins):
 ======================================== ================================= ==================================================
 Variable                                 Default                           Meaning
 ======================================== ================================= ==================================================
-``MAILRISE_WEB_LOCAL_LOGIN``             ``on``                            Allow sign-in with a password
-``MAILRISE_WEB_OIDC``                    ``off``                           Turn OpenID Connect on
-``MAILRISE_WEB_OIDC_NAME``               ``single sign-on``                Name on the "Sign in with ..." button
-``MAILRISE_WEB_OIDC_ISSUER``             (none)                            Issuer URL of the provider
-``MAILRISE_WEB_OIDC_CLIENT_ID``          (none)                            Client ID
-``MAILRISE_WEB_OIDC_CLIENT_SECRET``      (none)                            Client secret (empty for a public client)
-``MAILRISE_WEB_OIDC_SCOPES``             ``openid profile email groups``   Scopes to ask for
-``MAILRISE_WEB_OIDC_USERNAME_CLAIM``     ``preferred_username``            Claim with the user name
-``MAILRISE_WEB_OIDC_GROUPS_CLAIM``       ``groups``                        Claim with the groups (dotted for nested)
-``MAILRISE_WEB_OIDC_REDIRECT_URL``       (from the browser address)        Redirect URL, when it must be fixed
-``MAILRISE_WEB_HEADER_AUTH``             ``off``                           Trust user headers from a proxy
-``MAILRISE_WEB_HEADER_TRUSTED_PROXIES``  (none, required)                  Proxy IPs or CIDR ranges, comma-separated
-``MAILRISE_WEB_HEADER_USER``             ``Remote-User``                   User name header
-``MAILRISE_WEB_HEADER_GROUPS``           ``Remote-Groups``                 Groups header (comma or pipe separated)
-``MAILRISE_WEB_HEADER_EMAIL``            ``Remote-Email``                  Email header
-``MAILRISE_WEB_HEADER_LOGOUT_URL``       (none)                            Where "Sign out" sends proxy users
-``MAILRISE_WEB_ADMIN_GROUPS``            (none)                            Groups that make a user an admin
-``MAILRISE_WEB_EDITOR_GROUPS``           (none)                            Groups that make a user an editor
-``MAILRISE_WEB_VIEWER_GROUPS``           (none)                            Groups that make a user a viewer
-``MAILRISE_WEB_DEFAULT_ROLE``            (none: no access)                 Role for users in none of those groups
+``MSGFLOCK_WEB_LOCAL_LOGIN``             ``on``                            Allow sign-in with a password
+``MSGFLOCK_WEB_OIDC``                    ``off``                           Turn OpenID Connect on
+``MSGFLOCK_WEB_OIDC_NAME``               ``single sign-on``                Name on the "Sign in with ..." button
+``MSGFLOCK_WEB_OIDC_ISSUER``             (none)                            Issuer URL of the provider
+``MSGFLOCK_WEB_OIDC_CLIENT_ID``          (none)                            Client ID
+``MSGFLOCK_WEB_OIDC_CLIENT_SECRET``      (none)                            Client secret (empty for a public client)
+``MSGFLOCK_WEB_OIDC_SCOPES``             ``openid profile email groups``   Scopes to ask for
+``MSGFLOCK_WEB_OIDC_USERNAME_CLAIM``     ``preferred_username``            Claim with the user name
+``MSGFLOCK_WEB_OIDC_GROUPS_CLAIM``       ``groups``                        Claim with the groups (dotted for nested)
+``MSGFLOCK_WEB_OIDC_REDIRECT_URL``       (from the browser address)        Redirect URL, when it must be fixed
+``MSGFLOCK_WEB_HEADER_AUTH``             ``off``                           Trust user headers from a proxy
+``MSGFLOCK_WEB_HEADER_TRUSTED_PROXIES``  (none, required)                  Proxy IPs or CIDR ranges, comma-separated
+``MSGFLOCK_WEB_HEADER_USER``             ``Remote-User``                   User name header
+``MSGFLOCK_WEB_HEADER_GROUPS``           ``Remote-Groups``                 Groups header (comma or pipe separated)
+``MSGFLOCK_WEB_HEADER_EMAIL``            ``Remote-Email``                  Email header
+``MSGFLOCK_WEB_HEADER_LOGOUT_URL``       (none)                            Where "Sign out" sends proxy users
+``MSGFLOCK_WEB_ADMIN_GROUPS``            (none)                            Groups that make a user an admin
+``MSGFLOCK_WEB_EDITOR_GROUPS``           (none)                            Groups that make a user an editor
+``MSGFLOCK_WEB_VIEWER_GROUPS``           (none)                            Groups that make a user a viewer
+``MSGFLOCK_WEB_DEFAULT_ROLE``            (none: no access)                 Role for users in none of those groups
 ======================================== ================================= ==================================================

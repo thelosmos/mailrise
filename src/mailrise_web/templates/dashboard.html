@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+{% if not exists %}
+<div class="flash warn">There is no configuration file at <code>{{ config_path }}</code> yet. Add a recipient to create it; the SMTP server starts as soon as the configuration is valid.</div>
+{% endif %}
+{% include "_result.html" %}
+<div class="grid">
+  <section class="card">
+    <h2>Recipients</h2>
+    <p class="big">{{ recipients|length }}</p>
+    <ul class="plain">{% for r in recipients[:8] %}<li><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a> <span class="muted">{{ r.urls|length }} URL{{ '' if r.urls|length == 1 else 's' }}</span></li>{% endfor %}</ul>
+    <a class="button" href="/recipients/new">Add a recipient</a>
+  </section>
+  <section class="card">
+    <h2>SMTP server</h2>
+    <dl>
+      <dt>Listening on</dt><dd>{{ server.listen_host or 'all addresses' }}:{{ server.listen_port or 8025 }}</dd>
+      <dt>TLS</dt><dd>{{ tls_modes.get(server.tls_mode, server.tls_mode) }}</dd>
+      <dt>Authentication</dt><dd>{{ (logins|length ~ ' login' ~ ('' if logins|length == 1 else 's')) if logins else 'Off (anyone who can reach the port can send)' }}</dd>
+      <dt>Custom code</dt><dd>{{ server.import_code or 'None' }}</dd>
+    </dl>
+    <a class="button" href="/server">Server settings</a>
+  </section>
+  <section class="card">
+    <h2>Config file</h2>
+    <dl>
+      <dt>Path</dt><dd><code>{{ config_path }}</code></dd>
+      <dt>Last changed</dt><dd>{{ mtime.strftime('%Y-%m-%d %H:%M UTC') if mtime else 'never' }}</dd>
+      <dt>Backups</dt><dd>{{ backups }}</dd>
+      <dt>Apprise</dt><dd>{{ apprise_version }}</dd>
+    </dl>
+    <a class="button" href="/download">Download YAML</a>
+  </section>
+</div>
+<section class="card">
+  <h2>Send a test email through Mailrise</h2>
+  <p class="muted">Sends a real email to the SMTP server, the way your devices would, to check the whole path.</p>
+  <form method="post" action="/test-email" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>To <input name="to" placeholder="{{ recipients[0].address if recipients else 'name@mailrise.xyz' }}" value="{{ recipients[0].address if recipients else '' }}" required></label>
+    <button>Send test email</button>
+  </form>
+</section>
+{% endblock %}

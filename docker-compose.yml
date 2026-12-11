@@ -1,0 +1,36 @@
+# Mailrise with its configuration web interface, in one container.
+#
+#   docker compose up -d
+#   docker compose logs mailrise   # shows the one-time setup token
+#
+# Then open https://<host>:8443 and create the admin account. The SMTP
+# server starts as soon as a valid configuration has been saved.
+services:
+  mailrise:
+    image: thelosmos/mailrise:latest
+    build: .
+    container_name: mailrise
+    restart: unless-stopped
+    command: ["/config/mailrise.conf"]
+    environment:
+      MAILRISE_WEB: "1"
+      # Where Mailrise listens, as seen from inside the container; used by
+      # "Send a test email". Change if you set a different SMTP port.
+      MAILRISE_WEB_SMTP_HOST: "127.0.0.1"
+      # Optional: create the admin account without the setup token.
+      # MAILRISE_WEB_ADMIN_USER: admin
+      # MAILRISE_WEB_ADMIN_PASSWORD: change-me-please
+      # Optional: use your own certificate instead of a self-signed one.
+      # MAILRISE_WEB_CERTFILE: /certs/fullchain.pem
+      # MAILRISE_WEB_KEYFILE: /certs/privkey.pem
+    ports:
+      - "8025:8025"   # SMTP
+      - "8443:8443"   # web interface (HTTPS)
+    volumes:
+      - config:/config   # mailrise.conf, written by the web interface
+      - data:/data       # admin login, session key, certificate, backups
+      # - ./certs:/certs:ro
+
+volumes:
+  config:
+  data:

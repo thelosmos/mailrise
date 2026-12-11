@@ -128,7 +128,9 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
                 'body': email.body,
                 'to': str(rcpt.key),
                 'config': rcpt.key.as_configured(),
-                'type': rcpt.notify_type
+                # Apprise 2.x made NotifyType an Enum, whose str() is
+                # 'NotifyType.INFO'; templates should see 'info'.
+                'type': str(getattr(rcpt.notify_type, 'value', rcpt.notify_type))
             }
             yield AppriseNotification(
                 config=sender.config_yaml,

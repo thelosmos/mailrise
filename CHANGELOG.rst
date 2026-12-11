@@ -5,6 +5,14 @@ Changelog
 Unreleased
 ==========
 
+This is the first release of the thelosmos/mailrise fork.
+
+- FIX: Start with Apprise 2.3 and later, which rejected the default asset
+  settings; support Apprise 1.4 through 2.x
+- Require Python 3.10 or later (the code already needed it) and test on 3.10
+  to 3.14 in CI
+- Rebuild the container image on Python 3.14 and publish it to
+  ``ghcr.io/thelosmos/mailrise``
 - Add ``mailrise.match`` rules to choose a configuration by sender and subject
 - Run flake8 and mypy in CI
 - Add a configuration web interface (``mailrise --web``) and reload the

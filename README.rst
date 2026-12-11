@@ -1,4 +1,4 @@
-.. image:: https://raw.githubusercontent.com/YoRyan/mailrise/main/src/mailrise/asset/mailrise-logo.png
+.. image:: https://raw.githubusercontent.com/thelosmos/mailrise/main/src/mailrise/asset/mailrise-logo.png
   :alt: Mailrise logo
 
 
@@ -7,18 +7,50 @@ mailrise
 ========
 
 
-An SMTP gateway for Apprise notifications.
+An SMTP gateway for Apprise notifications, with a built-in web interface.
 
-.. |docker| image:: https://badgen.net/docker/pulls/thelosmos/mailrise
-  :alt: Docker pulls
+.. |tests| image:: https://github.com/thelosmos/mailrise/actions/workflows/tests.yml/badge.svg
+  :alt: Tests
+  :target: https://github.com/thelosmos/mailrise/actions/workflows/tests.yml
 
 .. |commit| image:: https://badgen.net/github/last-commit/thelosmos/mailrise/main
   :alt: Last commit
 
-.. |checks| image:: https://badgen.net/github/checks/thelosmos/mailrise
-  :alt: Checks status
+.. |ghcr| image:: https://img.shields.io/badge/image-ghcr.io%2Fthelosmos%2Fmailrise-blue
+  :alt: Container image
+  :target: https://github.com/thelosmos/mailrise/pkgs/container/mailrise
 
-|docker| |commit| |checks|
+|tests| |commit| |ghcr|
+
+**New to Mailrise?** The `wiki <https://github.com/thelosmos/mailrise/wiki>`_
+has a step-by-step guide, from installation to your first notification, with
+examples for cameras, NAS devices and Home Assistant.
+
+About this fork
+===============
+
+This is a maintained fork of `YoRyan/mailrise
+<https://github.com/YoRyan/mailrise>`_. It stays compatible with upstream
+configuration files and adds:
+
+- **A web interface** for editing the whole configuration with forms, served
+  over HTTPS by the Mailrise process itself (still one container). It has a
+  login, a guided form for every Apprise service, test buttons, a YAML editor
+  and automatic backups.
+- **Configuration hot reload**: saved changes apply without a restart, from
+  the web interface or a hand-edited file.
+- **An Apprise API input**: besides email, Mailrise can accept notifications
+  over HTTP the way an `Apprise API <https://github.com/caronc/apprise-api>`_
+  server does, so Home Assistant, ``apprise://`` URLs and scripts can send to
+  it.
+- **Sender and subject filters** (``mailrise.match``) to route emails to the
+  same address differently, for example by camera.
+- **Current dependencies**: works with Apprise 1.4 up to 2.x, tested in CI on
+  Python 3.10 to 3.14.
+- **A refreshed container image** on Python 3.14, published to
+  ``ghcr.io/thelosmos/mailrise``.
+
+See `CHANGELOG.rst <CHANGELOG.rst>`_ for the details.
 
 Description
 ===========
@@ -27,18 +59,16 @@ Mailrise is an SMTP server that converts the emails it receives into
 `Apprise <https://github.com/caronc/apprise>`_ notifications.  The intended use
 case is as an email relay for a home lab or network. By accepting ordinary
 email, Mailrise enables Linux servers, Internet of Things devices, surveillance
-systems, and outdated software to gain access to the full suite of 60+
+systems, and outdated software to gain access to the full suite of 100+
 notification services supported by Apprise, from Matrix to Nextcloud to your
 desktop or mobile device.
 
-.. image:: https://raw.githubusercontent.com/YoRyan/mailrise/main/src/mailrise/asset/homelab-diagram.png
+.. image:: https://raw.githubusercontent.com/thelosmos/mailrise/main/src/mailrise/asset/homelab-diagram.png
   :alt: A block diagram demonstrating how Mailrise can accept emails from a
         variety of sources and produce notifications for a variety of services
 
-Just as email brought written messages into the 21st century, Mailrise
-brings email notifications into the year 2021 and beyond. Compared to a
-conventional SMTP server, it's more secure, too—no more replicating your Gmail
-password to each of your Linux boxes!
+Compared to a conventional SMTP server, it's more secure, too: no more
+replicating your Gmail password to each of your Linux boxes!
 
     "After a few very negative experiences with mail providers and their
     detection of spam accounts in the last year... F––k email. I will never set
@@ -77,32 +107,60 @@ icon of the resulting notification::
 Email attachments will also pass through to Apprise if the addressed
 notification service(s) support attachments.
 
-Mailrise is the sucessor to
+Mailrise was created by Ryan Young as the successor to
 `SMTP Translator <https://github.com/YoRyan/smtp-translator>`_, a previous
-project of mine that articulated a similar concept but was designed solely for
+project that articulated a similar concept but was designed solely for
 Pushover.
+
+
+Quick start
+===========
+
+With Docker Compose, download `docker-compose.yml <docker-compose.yml>`_ and
+run::
+
+    docker compose up -d
+    docker compose logs mailrise
+
+The log prints a one-time **setup token**. Open ``https://<your-server>:8443``
+(accept the self-signed certificate warning), enter the token, create the admin
+account, then add a recipient under **Recipients**. Devices can now send email
+to ``<recipient>@mailrise.xyz`` through ``<your-server>:8025``.
+
+The wiki's `First-run setup
+<https://github.com/thelosmos/mailrise/wiki/First-run-setup>`_ page walks
+through this one step at a time.
 
 
 Installation
 ============
 
-Web interface
--------------
-
-This fork adds an optional web interface, served by the Mailrise process
-itself, for editing every part of the configuration with forms instead of
-writing YAML by hand. It has a login, serves HTTPS, validates each change
-with Mailrise and Apprise before saving, and Mailrise applies saved changes
-without a restart. See `docs/web.rst <docs/web.rst>`_ and the included
-``docker-compose.yml``.
-
 As a Docker container
 ---------------------
 
-An official Docker image is available
-`from Docker Hub <https://hub.docker.com/r/thelosmos/mailrise>`_. To use it, you
-must bind mount a configuration file to ``/etc/mailrise.conf``. This mount must
-be a *file*, not a directory, and it cannot override anything else in /etc.
+The image is published to the GitHub Container Registry as
+``ghcr.io/thelosmos/mailrise``. The ``latest`` tag follows the main branch,
+and releases also get their version number and ``stable`` as tags. It
+contains the web interface and the Apprise API input.
+
+The easiest setup is the included ``docker-compose.yml``, described above. It
+mounts a *folder* at ``/config`` for the configuration file and another at
+``/data`` for the web interface's login, certificate and backups.
+
+Without the web interface, you can still run the image with a hand-written
+configuration file, as with upstream Mailrise::
+
+    docker run -d --name mailrise -p 8025:8025 \
+      -v /path/to/config:/config \
+      ghcr.io/thelosmos/mailrise /config/mailrise.conf
+
+Mount a folder rather than a single file: editors and the web interface replace
+the file when they save, which a single-file bind mount does not pick up. If you
+mount a single file at ``/etc/mailrise.conf`` (the image's default path), it
+must be a *file*, not a directory, and it cannot override anything else in /etc.
+
+The container runs as a non-root user (uid and gid 999). The mounted folders
+must be writable by it if you use the web interface.
 
 Notes for NAS users
 ^^^^^^^^^^^^^^^^^^^
@@ -111,36 +169,52 @@ Consumer NAS operating systems often conceal Docker's controls behind a GUI that
 is opaque and difficult to troubleshoot. There are some known gotchas when using
 Mailrise with one:
 
-* Unraid can only passthrough directories, not files, making it impossible to
-  bind mount the mailrise.conf file. (While attempting to do so, some users have
-  accidentally passed through their entire /etc directory, thereby completely
-  breaking Python.) To fix this, `override
-  <https://docs.docker.com/compose/compose-file/compose-file-v3/#command>`_ the
-  image's default command with something like ``-v /etc/myconfig/mailrise.conf``
-  so you can passthrough the ``myconfig`` directory without interfering with the
-  rest of the filesystem.
+* Unraid can only pass through directories, not files. Pass through a folder to
+  ``/config`` and set the container's command (post arguments) to
+  ``/config/mailrise.conf``. Never pass through your entire /etc directory;
+  that breaks Python inside the container.
 * TrueNAS SCALE runs containers as root by default. This breaks Mailrise, which
   is designed to run as a non-root container for enhanced security. Ensure the
   container is running as user ``999`` and group ``999``.
 
+Web interface
+-------------
 
-From PyPI
----------
+The web interface is off unless you set ``MAILRISE_WEB=1`` (or pass ``--web``).
+It is served by the Mailrise process itself on port 8443 over HTTPS, has a
+login, validates each change with Mailrise and Apprise before saving, and
+Mailrise applies saved changes without a restart. See `docs/web.rst
+<docs/web.rst>`_ for all of its settings, including running it behind a reverse
+proxy.
 
-You can find Mailrise `on PyPI <https://pypi.org/project/mailrise/>`_. The
-minimum Python version is 3.10+.
+With pip
+--------
+
+The `mailrise package on PyPI <https://pypi.org/project/mailrise/>`_ is the
+upstream release and does not include this fork's features. To install this
+fork, install it from GitHub (Python 3.10 or later, and ``git``, are needed)::
+
+    pip install "mailrise[web] @ git+https://github.com/thelosmos/mailrise"
+
+Leave out ``[web]`` if you need neither the web interface nor the Apprise API
+input.
 
 Once installed, you should write a configuration file and then configure Mailrise
 to run as a service. Here is the suggested systemd unit file::
 
     [Unit]
     Description=Mailrise SMTP notification relay
-    
+    After=network-online.target
+
     [Service]
     ExecStart=/usr/local/bin/mailrise /etc/mailrise.conf
-    
+    Restart=on-failure
+
     [Install]
     WantedBy=multi-user.target
+
+Add ``--web`` to the command line (and set ``MAILRISE_WEB_DATA`` to a writable
+folder) to serve the web interface too.
 
 From source
 -----------
@@ -148,9 +222,10 @@ From source
 This repository is structured like any other Python package. To install it in
 editable mode for development or debugging purposes, use::
 
-    pip install -e .[testing]
+    pip install -e .[testing,web]
 
-To build a wheel, use::
+Run the tests with ``pytest``. CI also runs ``flake8`` and ``mypy``. To build a
+wheel, use::
 
     tox -e build
 
@@ -160,6 +235,9 @@ is included with all the Python tooling necessary for working with Mailrise.
 
 Configuration
 =============
+
+You can edit everything below in the web interface. This section describes the
+file it writes, for those who prefer to edit it by hand.
 
 The ``mailrise`` program accepts a path to a YAML configuration file that
 encapsulates the daemon's entire configuration. The root node of this file should
@@ -418,7 +496,7 @@ docker-compose.yml:
 .. code-block:: yaml
 
     mailrise:
-      image: thelosmos/mailrise
+      image: ghcr.io/thelosmos/mailrise
       container_name: mailrise
       restart: unless-stopped
       volumes:
@@ -460,8 +538,17 @@ module-level variable named ``authenticator``.
 
 For further details, refer to the
 `sample file used for testing
-<https://github.com/YoRyan/mailrise/blob/main/tests/noop_pluggable.py>`_, the
+<https://github.com/thelosmos/mailrise/blob/main/tests/noop_pluggable.py>`_, the
 `Mailrise router API
-<https://github.com/YoRyan/mailrise/blob/main/src/mailrise/router.py>`_, and
+<https://github.com/thelosmos/mailrise/blob/main/src/mailrise/router.py>`_, and
 the `aiosmtpd authenticator callback
 <https://aiosmtpd.readthedocs.io/en/latest/auth.html#authenticator-callback>`_.
+
+Further reading
+---------------
+
+- `Wiki <https://github.com/thelosmos/mailrise/wiki>`_: beginner guides,
+  example setups, troubleshooting and an FAQ.
+- `docs/web.rst <docs/web.rst>`_: the web interface and the Apprise API input.
+- `Apprise wiki <https://github.com/caronc/apprise/wiki>`_: the URL format of
+  every notification service.

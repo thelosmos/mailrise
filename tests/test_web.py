@@ -430,3 +430,11 @@ def test_service_form_api(client: TestClient) -> None:
     services = client.get('/api/services').json()['services']
     discord = next(s for s in services if s['name'] == 'Discord')
     assert {t['key'] for t in discord['tokens']} >= {'webhook_id', 'webhook_token'}
+
+
+def test_build_url_with_list_token_for_a_part() -> None:
+    """ntfy://{topic} is filled through the targets list, without a host."""
+    from mailrise_web import catalog
+
+    url = catalog.build_url('ntfy', {'targets': ['home-alerts']}, {})
+    assert 'home-alerts' in url

@@ -144,10 +144,15 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
         if config is None or config.http is None:
             return JSONResponse({'error': 'the HTTP API is not configured'}, 503)
         if not _authorized(request, config.http):
-            return JSONResponse({'error': 'authentication required'}, 401,
-                                headers={'WWW-Authenticate': 'Basic realm="mailrise"'})
-        key = unquote(request.path_params.get('key', '')).strip('/') \
+            return JSONResponse(
+                {'error': 'authentication required'},
+                401,
+                headers={'WWW-Authenticate': 'Basic realm="mailrise"'},
+            )
+        key = (
+            unquote(request.path_params.get('key', '')).strip('/')
             or request.headers.get('x-apprise-config-id', '').strip()
+        )
         if not key:
             return JSONResponse({'error': 'no recipient: use /notify/<recipient>'}, 400)
         try:
@@ -176,21 +181,30 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
             attachments=attachments,
         )
         logger = config.logger
-        logger.info('Accepted Apprise API request for %s from %s', key,
-                    request.client.host if request.client else 'unknown')
+        logger.info(
+            'Accepted Apprise API request for %s from %s',
+            key,
+            request.client.host if request.client else 'unknown',
+        )
         try:
-            to_send = [n async for n in config.router.email_to_apprise(
-                logger=logger, email=email, auth_data=None)]
+            to_send = [
+                n
+                async for n in config.router.email_to_apprise(
+                    logger=logger, email=email, auth_data=None
+                )
+            ]
         except Exception as exc:  # pylint: disable=broad-except
             logger.exception('Router failed on an Apprise API request')
             return JSONResponse({'error': f'router error: {exc}'}, 500)
         if not to_send:
             return JSONResponse(
-                {'error': f'no recipient is configured for "{key}"'}, 404)
+                {'error': f'no recipient is configured for "{key}"'}, 404
+            )
         if tag:
             to_send = [n._replace(tag=tag) for n in to_send]
-        results = await asyncio.gather(*(apprise_notify(config, n) for n in to_send),
-                                       return_exceptions=True)
+        results = await asyncio.gather(
+            *(apprise_notify(config, n) for n in to_send), return_exceptions=True
+        )
         if any(isinstance(res, AppriseNotifyFailure) for res in results):
             return JSONResponse({'error': 'one or more notifications failed'}, 424)
         for res in results:
@@ -199,16 +213,21 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
                 return JSONResponse({'error': 'notification error'}, 500)
         return JSONResponse({'success': True})
 
-    return Starlette(routes=[
-        Route('/status', status, methods=['GET']),
-        Route('/notify', notify, methods=['POST']),
-        Route('/notify/', notify, methods=['POST']),
-        Route('/notify/{key:path}', notify, methods=['POST']),
-    ])
+    return Starlette(
+        routes=[
+            Route('/status', status, methods=['GET']),
+            Route('/notify', notify, methods=['POST']),
+            Route('/notify/', notify, methods=['POST']),
+            Route('/notify/{key:path}', notify, methods=['POST']),
+        ]
+    )
 
 
-def start_api(loop: asyncio.AbstractEventLoop, http: HttpApiConfig,
-              get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> typ.Any:
+def start_api(
+    loop: asyncio.AbstractEventLoop,
+    http: HttpApiConfig,
+    get_config: typ.Callable[[], typ.Optional[MailriseConfig]],
+) -> typ.Any:
     """Serve the HTTP API on Mailrise's event loop. Returns the uvicorn server."""
     # pylint: disable=import-outside-toplevel
     import contextlib
@@ -220,9 +239,15 @@ def start_api(loop: asyncio.AbstractEventLoop, http: HttpApiConfig,
             yield
 
     config = uvicorn.Config(
-        create_api(get_config), host=http.host or '0.0.0.0', port=http.port,
-        log_level='warning', access_log=False, server_header=False,
-        ssl_certfile=http.certfile, ssl_keyfile=http.keyfile)
+        create_api(get_config),
+        host=http.host or '0.0.0.0',
+        port=http.port,
+        log_level='warning',
+        access_log=False,
+        server_header=False,
+        ssl_certfile=http.certfile,
+        ssl_keyfile=http.keyfile,
+    )
     server = _Server(config)
     loop.create_task(server.serve())
     return server

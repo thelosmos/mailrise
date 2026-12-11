@@ -362,8 +362,8 @@ class MailriseFile:
 
     def _http_fields(self) -> dict[str, str]:
         http = self._section('http')
-        listen = http.get('listen') if isinstance(http.get('listen'), dict) else {}
-        tls = http.get('tls') if isinstance(http.get('tls'), dict) else {}
+        listen: dict[str, typ.Any] = _sub(http, 'listen')
+        tls: dict[str, typ.Any] = _sub(http, 'tls')
         enabled = bool(http) and http.get('enabled', True) is not False
         return {
             'http_enabled': 'on' if enabled else '',
@@ -426,8 +426,8 @@ class MailriseFile:
     def _set_http(self, values: dict[str, str]) -> list[str]:
         errors = []
         http = self._section('http')
-        listen = http.get('listen') if isinstance(http.get('listen'), dict) else {}
-        tls = http.get('tls') if isinstance(http.get('tls'), dict) else {}
+        listen: dict[str, typ.Any] = _sub(http, 'listen')
+        tls: dict[str, typ.Any] = _sub(http, 'tls')
         listen['host'] = from_field(values.get('http_host', '').strip()) or None
         port = values.get('http_port', '').strip()
         if (
@@ -528,6 +528,11 @@ class MailriseFile:
     def set_recipients(self, recipients: list[Recipient]) -> None:
         """Replace the `configs:` entries, keeping their order."""
         self.data['configs'] = {r.key: r.to_yaml() for r in recipients}
+
+
+def _sub(node: dict[str, typ.Any], key: str) -> dict[str, typ.Any]:
+    value = node.get(key)
+    return dict(value) if isinstance(value, dict) else {}
 
 
 def _resolve_placeholders(data: typ.Any) -> typ.Any:

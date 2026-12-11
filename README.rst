@@ -255,6 +255,23 @@ smtp.auth.basic                        dictionary Enables basic authentication w
 smtp.hostname                          string     Specifies the hostname used when responding to the EHLO command.
 
                                                   Defaults to the system FQDN.
+smtp.enabled                           boolean    Set to ``false`` to turn the SMTP server off, for example if only the
+                                                  HTTP API below is used. Defaults to true.
+http                                   dictionary Turns on the Apprise API input: an HTTP server that accepts
+                                                  notifications the way an Apprise API server does
+                                                  (``POST /notify/<name>``), so Apprise's ``apprise://`` URLs, Home
+                                                  Assistant and scripts can send to Mailrise. Requests are routed through
+                                                  ``configs`` like emails, with the title as the subject. Needs
+                                                  ``pip install "mailrise[web]"`` (included in the Docker image). See
+                                                  ``docs/web.rst``.
+http.enabled                           boolean    Set to ``false`` to turn the HTTP API off but keep its settings.
+http.listen.host                       string     The network address to listen on. Defaults to all interfaces.
+http.listen.port                       number     The network port to listen on. Defaults to 8000.
+http.tls.certfile                      string     With ``http.tls.keyfile``, serve HTTPS using this certificate chain.
+http.tls.keyfile                       string     The private key for ``http.tls.certfile``.
+http.auth.basic                        dictionary HTTP basic auth logins (username: password), like ``smtp.auth.basic``.
+http.auth.tokens                       list       Bearer tokens accepted in an ``Authorization: Bearer`` header. With no
+                                                  logins and no tokens, the API is open to anyone who can reach it.
 ====================================== ========== ==========================================================================
 
 .. _template-strings:

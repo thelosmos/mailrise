@@ -11,8 +11,8 @@ RUN groupadd -r mailrise && useradd --no-log-init -r -g mailrise mailrise \
 USER mailrise
 COPY --from=builder --chown=mailrise:mailrise /root/.local/ /home/mailrise/.local/
 ENV PATH=/home/mailrise/.local/bin/:$PATH
-# SMTP, and the optional web interface (enable with MAILRISE_WEB=1).
-EXPOSE 8025 8443
+# SMTP, the optional web interface (MAILRISE_WEB=1) and Apprise API input.
+EXPOSE 8025 8443 8000
 ENV MAILRISE_WEB_DATA=/data
 ENTRYPOINT ["mailrise"]
 CMD ["/etc/mailrise.conf"]

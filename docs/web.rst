@@ -13,12 +13,13 @@ What it does
   ``configs``: the address or wildcard pattern, sender and subject filters
   (``mailrise.match``), the Apprise URLs and their
   tags, the title and body templates, the body format, and any other Apprise
-  YAML keys. A URL builder lists every service your installed Apprise
-  supports and fills in the URL for you; each URL is checked by Apprise as
-  you type. "Send test notification" sends straight through Apprise.
-- **SMTP logins**: the ``smtp.auth.basic`` users.
-- **Server**: the SMTP listener address and port, TLS mode and certificate
-  files, advertised hostname, and ``import_code``.
+  YAML keys. "Add a service" opens a guided form for any of the services your
+  installed Apprise supports (about 200), with every field and option Apprise
+  lists for it. "Edit" opens an existing URL back into the same form. URLs are
+  built and checked by Apprise itself, so what you save is always valid. "Send test notification" sends straight through Apprise.
+- **Inputs**: turn the SMTP server and the Apprise API on or off, and set
+  each one's address, port and TLS, plus ``import_code``.
+- **Logins**: SMTP logins, and Apprise API logins and bearer tokens.
 - **YAML**: the whole file in a text editor, for anything else. Saving here
   keeps your comments; saving from the other pages rewrites the file without
   them.
@@ -32,6 +33,37 @@ from the environment, as in a hand-written file.
 Every save is validated with Mailrise's own configuration loader and with
 Apprise before it is written. Invalid changes are refused with the reason, so
 a typo in the web interface can't stop Mailrise.
+
+Apprise API input
+=================
+
+Besides email, Mailrise can accept notifications over HTTP the way an
+`Apprise API <https://github.com/caronc/apprise-api>`_ server does. Turn it on
+under **Inputs** (or add an ``http:`` section to the config). Anything that can
+notify an Apprise API server can then send to Mailrise, for example:
+
+- An Apprise URL in another app: ``apprise://user:password@mailrise:8000/alerts``
+  (``apprises://`` for HTTPS).
+- ``curl``::
+
+    curl -X POST http://mailrise:8000/notify/alerts -u user:password \
+      -H 'Content-Type: application/json' \
+      -d '{"title": "Backup", "body": "Finished", "type": "success"}'
+
+Requests go to ``POST /notify/<recipient>`` (or ``POST /notify`` with an
+``X-Apprise-Config-ID`` header), as JSON or a form, with ``body`` (required),
+``title``, ``type`` (info, success, warning, failure), ``format`` (text,
+markdown, html), ``tag`` (only notify URLs with that tag), and attachments as
+multipart files or JSON ``attachments: [{filename, base64}]``. ``GET /status``
+answers ``OK``.
+
+Each request is routed exactly like an email to ``<recipient>@mailrise.xyz``:
+the title is the subject, the sender is ``apprise-api@mailrise.xyz``, and the
+type works like the ``.failure`` suffix. Only configured recipients can be
+reached; requests can't bring their own Apprise URLs.
+
+Protect the API with logins or tokens on the **Logins** page; with neither, it
+is open to anyone who can reach its port. It listens on port 8000 by default.
 
 Running it
 ==========
@@ -49,7 +81,7 @@ soon as you save a valid one.
 With plain Docker::
 
     docker run -d --name mailrise -e MAILRISE_WEB=1 \
-      -p 8025:8025 -p 8443:8443 \
+      -p 8025:8025 -p 8443:8443 -p 8000:8000 \
       -v mailrise-config:/config -v mailrise-data:/data \
       thelosmos/mailrise /config/mailrise.conf
 

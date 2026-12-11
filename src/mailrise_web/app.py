@@ -705,14 +705,20 @@ def create_app(
             {'apprise': catalog.apprise_version(), 'services': catalog.services()}
         )
 
-    @app.post('/api/check-url')
-    async def api_check_url(request: Request):
+    def api_guard(request: Request) -> typ.Optional[JSONResponse]:
         user(request)
         check_origin(request)
         if not secrets.compare_digest(
             request.headers.get('x-csrf-token', ''), request.session.get('csrf', '')
         ):
             return JSONResponse({'error': 'bad csrf token'}, status_code=403)
+        return None
+
+    @app.post('/api/check-url')
+    async def api_check_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
         body = await request.json()
         url = str(body.get('url', '')).strip()
         if EnvVar.parse(url):
@@ -731,6 +737,35 @@ def create_app(
                 'url': plugin.url(privacy=True),
             }
         )
+
+    @app.post('/api/parse-url')
+    async def api_parse_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
+        body = await request.json()
+        try:
+            parsed = catalog.parse_url(str(body.get('url', '')).strip())
+        except ValueError as exc:
+            return JSONResponse({'ok': False, 'error': str(exc)})
+        return JSONResponse({'ok': True, **parsed})
+
+    @app.post('/api/build-url')
+    async def api_build_url(request: Request):
+        refused = api_guard(request)
+        if refused:
+            return refused
+        body = await request.json()
+        try:
+            url = catalog.build_url(
+                str(body.get('schema', '')),
+                dict(body.get('tokens') or {}),
+                dict(body.get('args') or {}),
+                dict(body.get('kwargs') or {}),
+            )
+        except ValueError as exc:
+            return JSONResponse({'ok': False, 'error': str(exc)})
+        return JSONResponse({'ok': True, 'url': url})
 
     # ---- raw YAML ----
 

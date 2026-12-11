@@ -44,10 +44,10 @@ class EnvVar:
     @staticmethod
     def parse(text: str) -> typ.Optional[EnvVar]:
         """Turn '!env_var NAME [default]' typed into a form field into an EnvVar."""
-        match = re.fullmatch(r'\s*!env_var\s+(\S+)(?:\s+(.+?))?\s*', text)
-        if not match:
+        parts = text.strip().split(maxsplit=2)
+        if len(parts) < 2 or parts[0] != '!env_var':
             return None
-        return EnvVar(match.group(1), match.group(2))
+        return EnvVar(parts[1], parts[2] if len(parts) > 2 else None)
 
     def placeholder(self) -> str:
         """A stand-in value used when validating without the real environment."""
@@ -95,8 +95,13 @@ _Dumper.add_representer(str, _str_representer)
 
 
 def parse_yaml(text: str) -> typ.Any:
-    """Parse YAML, keeping `!env_var` tags."""
-    return yaml.load(text, Loader=_Loader)  # nosec B506 - SafeLoader subclass
+    """Parse YAML, keeping `!env_var` tags. Uses a SafeLoader subclass, so no
+    Python objects can be constructed."""
+    loader = _Loader(text)
+    try:
+        return loader.get_single_data()
+    finally:
+        loader.dispose()
 
 
 def dump_yaml(data: typ.Any) -> str:

@@ -197,3 +197,17 @@ def test_preserves_unknown_url_options() -> None:
     doc.set_recipients(doc.recipients())
     node = doc.data['configs']['a']['urls'][0]
     assert node == {'json://localhost': [{'format': 'html', 'tag': 'x'}]}
+
+
+def test_yaml_parser_is_safe() -> None:
+    """The editor's YAML parser refuses Python object tags."""
+    result = validate_text('!!python/object/apply:os.system ["true"]\n')
+    assert not result.ok
+
+
+def test_env_var_field_parsing() -> None:
+    """'!env_var NAME [default]' in a form field becomes an EnvVar."""
+    assert EnvVar.parse(' !env_var TOKEN  a default ') == EnvVar('TOKEN', 'a default')
+    assert EnvVar.parse('!env_var TOKEN') == EnvVar('TOKEN')
+    assert EnvVar.parse('!env_varTOKEN') is None
+    assert EnvVar.parse('plain') is None

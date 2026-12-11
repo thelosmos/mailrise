@@ -2,7 +2,16 @@
 {% block title %}Account{% endblock %}
 {% block content %}
 <section class="card narrow">
-  <h1>Change password</h1>
+  <h1>{{ me.name }}</h1>
+  <dl>
+    <dt>Role</dt><dd>{{ role_labels[me.role] }}{% if me.role_from == 'groups' %} <span class="muted">(from your groups)</span>{% endif %}</dd>
+    <dt>Signs in with</dt><dd>{{ sources.get(me.source, me.source) }}</dd>
+    {% if me.email %}<dt>Email</dt><dd>{{ me.email }}</dd>{% endif %}
+  </dl>
+</section>
+{% if me.has_password %}
+<section class="card narrow">
+  <h2>Change password</h2>
   <form method="post" action="/account">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
@@ -11,4 +20,7 @@
     <button class="primary">Change password</button>
   </form>
 </section>
+{% else %}
+<p class="muted">Your password and groups are managed by your identity provider.</p>
+{% endif %}
 {% endblock %}

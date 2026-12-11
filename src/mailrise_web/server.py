@@ -94,8 +94,9 @@ def uvicorn_config(app: typ.Any, settings: Settings) -> uvicorn.Config:
         host=settings.host,
         port=settings.port,
         log_level='warning',
-        proxy_headers=True,
-        forwarded_allow_ips=settings.forwarded_allow_ips,
+        # The app handles X-Forwarded-* itself (after noting the direct peer
+        # for trusted header sign-in), with the same trusted proxies.
+        proxy_headers=False,
         server_header=False,
         access_log=False,
         ssl_certfile=tls.get('ssl_certfile'),

@@ -27,6 +27,9 @@ This is the first release of the thelosmos/mailrise fork.
   named API tokens, and a tester that shows which recipient gets a message
 - Web interface: light and dark mode, following the system setting by default,
   with a remembered Auto/Light/Dark switch
+- Web interface: multiple users with admin, editor and viewer roles, OpenID
+  Connect single sign-on and trusted proxy header sign-in, with groups mapped
+  to roles; the single admin of earlier versions becomes the first admin
 
 Version 1.4.0
 =============

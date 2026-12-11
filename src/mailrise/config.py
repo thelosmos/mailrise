@@ -5,7 +5,6 @@ This is the YAML configuration parser for Mailrise.
 from __future__ import annotations
 
 import importlib.util
-import io
 import os
 import typing as typ
 from enum import Enum
@@ -98,7 +97,7 @@ class MailriseImportedCode(NamedTuple):
     authenticator: typ.Optional[AuthenticatorType] = None
 
 
-def load_config(logger: Logger, file: io.TextIOWrapper) -> MailriseConfig:
+def load_config(logger: Logger, file: typ.TextIO) -> MailriseConfig:
     """Loads configuration data from a YAML file.
 
     Args:
@@ -163,17 +162,20 @@ def load_config(logger: Logger, file: io.TextIOWrapper) -> MailriseConfig:
 
 
 def _load_imported_code(logger: Logger, file_path: str) -> MailriseImportedCode:
-    spec = importlib.util.spec_from_file_location(os.path.basename(file_path), file_path)
+    spec = importlib.util.spec_from_file_location(
+        os.path.basename(file_path), file_path)
     if not (spec and spec.loader):
         logger.critical(
-            'Nonexistent path or invalid Python when importing code from: %s', file_path)
+            'Nonexistent path or invalid Python when importing code from: %s',
+            file_path)
         raise SystemExit(1)
 
     module = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(module)
     except Exception as exc:  # pylint: disable=broad-except
-        logger.critical('Exception when importing code from: %s', file_path, exc_info=True)
+        logger.critical(
+            'Exception when importing code from: %s', file_path, exc_info=True)
         raise SystemExit(1) from exc
 
     return typ.cast(MailriseImportedCode, module)

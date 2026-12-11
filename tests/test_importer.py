@@ -36,5 +36,6 @@ async def test_import_noop() -> None:
 
     authenticator = mrise.authenticator
     assert authenticator is not None
-    result = authenticator(cast(SMTP, {}), cast(Session, {}), cast(Envelope, {}), '', {})
+    result = authenticator(
+        cast(SMTP, {}), cast(Session, {}), cast(Envelope, {}), '', {})
     assert not result.success

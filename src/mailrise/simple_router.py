@@ -155,7 +155,8 @@ def load_from_yaml(logger: Logger, configs_node: dict[str, typ.Any]) -> SimpleRo
         logger.critical('The configs node is not a YAML mapping')
         raise SystemExit(1)
     router = SimpleRouter(
-        senders=[(_parse_simple_key(logger, key), _load_simple_sender(logger, key, config))
+        senders=[(_parse_simple_key(logger, key),
+                  _load_simple_sender(logger, key, config))
                  for key, config in configs_node.items()]
     )
     if len(router.senders) < 1:
@@ -182,7 +183,8 @@ def _parse_simple_key(logger: Logger, key: str) -> _Key:
     return _Key(user=key)
 
 
-def _load_simple_sender(logger: Logger, key: str, config: dict[str, typ.Any]) -> _SimpleSender:
+def _load_simple_sender(
+        logger: Logger, key: str, config: dict[str, typ.Any]) -> _SimpleSender:
     if not isinstance(config, dict):
         logger.critical("YAML config node '%s' is not a mapping", key)
         raise SystemExit(1)

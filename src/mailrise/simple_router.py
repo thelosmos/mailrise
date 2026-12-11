@@ -78,6 +78,34 @@ def _parseaddrparts(email: str) -> typ.Tuple[str, str]:
     return user, domain
 
 
+class _MatchRules(typ.NamedTuple):
+    """Conditions an email must meet for a configuration to handle it.
+
+    Each attribute is a list of fnmatch patterns, compared case-insensitively.
+    An empty list places no condition on that field. When a list has several
+    patterns, the field only needs to match one of them.
+
+    Attributes:
+        from_: Patterns for the sender's bare email address.
+        subject: Patterns for the email subject.
+    """
+    from_: typ.List[str] = []
+    subject: typ.List[str] = []
+
+    def matches(self, email: EmailMessage) -> bool:
+        """Check whether an email meets every condition."""
+        _, sender_addr = parseaddr(email.from_)
+        return (_matches_any(sender_addr or email.from_, self.from_)
+                and _matches_any(email.subject, self.subject))
+
+
+def _matches_any(value: str, patterns: typ.List[str]) -> bool:
+    if not patterns:
+        return True
+    value = value.lower()
+    return any(fnmatchcase(value, pattern.lower()) for pattern in patterns)
+
+
 class _SimpleSender(typ.NamedTuple):
     """A configured target for Apprise notifications.
 
@@ -87,11 +115,15 @@ class _SimpleSender(typ.NamedTuple):
         body_template: The template string for notification body texts.
         body_format: The content type for notifications. If None, this will be
             auto-detected from the body parts of emails.
+        match: Extra conditions on the sender and subject. If the email does
+            not meet them, Mailrise keeps looking at the configurations that
+            follow this one.
     """
     config_yaml: str
     title_template: Template
     body_template: Template
     body_format: typ.Optional[apprise.NotifyFormat]
+    match: _MatchRules = _MatchRules()
 
 
 class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
@@ -117,9 +149,14 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
             except ValueError:
                 logger.error('Not a valid Mailrise address: %s', addr)
                 continue
-            sender = self.get_sender(rcpt.key)
+            sender = self.get_sender(rcpt.key, email)
             if sender is None:
-                logger.error('Recipient is not configured: %s', addr)
+                if self.get_sender(rcpt.key) is None:
+                    logger.error('Recipient is not configured: %s', addr)
+                else:
+                    logger.warning(
+                        'No configuration for %s matches this sender and subject',
+                        addr)
                 continue
 
             mapping = {
@@ -141,12 +178,20 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
                 attachments=email.attachments
             )
 
-    def get_sender(self, key: _Key) -> _SimpleSender | None:
-        """Find a sender by recipient key."""
+    def get_sender(self, key: _Key, email: EmailMessage | None = None) \
+            -> _SimpleSender | None:
+        """Find a sender by recipient key.
+
+        Args:
+            key: The recipient key to look up.
+            email: If given, skip senders whose match rules this email does
+                not meet. If None, match rules are ignored.
+        """
         return next(
             (sender for (pattern_key, sender) in self.senders
              if fnmatchcase(key.user, pattern_key.user)
-             and fnmatchcase(key.domain, pattern_key.domain)), None)
+             and fnmatchcase(key.domain, pattern_key.domain)
+             and (email is None or sender.match.matches(email))), None)
 
 
 def load_from_yaml(logger: Logger, configs_node: dict[str, typ.Any]) -> SimpleRouter:
@@ -155,7 +200,8 @@ def load_from_yaml(logger: Logger, configs_node: dict[str, typ.Any]) -> SimpleRo
         logger.critical('The configs node is not a YAML mapping')
         raise SystemExit(1)
     router = SimpleRouter(
-        senders=[(_parse_simple_key(logger, key), _load_simple_sender(logger, key, config))
+        senders=[(_parse_simple_key(logger, key),
+                  _load_simple_sender(logger, key, config))
                  for key, config in configs_node.items()]
     )
     if len(router.senders) < 1:
@@ -182,7 +228,8 @@ def _parse_simple_key(logger: Logger, key: str) -> _Key:
     return _Key(user=key)
 
 
-def _load_simple_sender(logger: Logger, key: str, config: dict[str, typ.Any]) -> _SimpleSender:
+def _load_simple_sender(
+        logger: Logger, key: str, config: dict[str, typ.Any]) -> _SimpleSender:
     if not isinstance(config, dict):
         logger.critical("YAML config node '%s' is not a mapping", key)
         raise SystemExit(1)
@@ -204,5 +251,35 @@ def _load_simple_sender(logger: Logger, key: str, config: dict[str, typ.Any]) ->
         config_yaml=yaml.safe_dump(config),
         title_template=Template(title_template),
         body_template=Template(body_template),
-        body_format=body_format
+        body_format=body_format,
+        match=_load_match_rules(logger, key, mr_config.get('match'))
     )
+
+
+def _load_match_rules(logger: Logger, key: str, node: typ.Any) -> _MatchRules:
+    if node is None:
+        return _MatchRules()
+    if not isinstance(node, dict):
+        logger.critical("'match' in YAML config node '%s' is not a mapping", key)
+        raise SystemExit(1)
+    unknown = set(node) - {'from', 'subject'}
+    if unknown:
+        logger.critical(
+            "Unknown 'match' option(s) in YAML config node '%s': %s",
+            key, ', '.join(sorted(str(u) for u in unknown)))
+        raise SystemExit(1)
+
+    def patterns(field: str) -> typ.List[str]:
+        value = node.get(field)
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, list) and all(isinstance(v, str) for v in value):
+            return value
+        logger.critical(
+            "'match.%s' in YAML config node '%s' must be a string or a list of "
+            'strings', field, key)
+        raise SystemExit(1)
+
+    return _MatchRules(from_=patterns('from'), subject=patterns('subject'))

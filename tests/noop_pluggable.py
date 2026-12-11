@@ -24,6 +24,7 @@ class FullyTypedNoopRouter(Router):  # pylint: disable=too-few-public-methods
             title='Hello, World!',
             body='Lorem ipsum dolor sit amet')
 
+
 class EasyNoopRouter:  # pylint: disable=too-few-public-methods
     """A dummy custom router with the minimum required code."""
     async def email_to_apprise(self, _logger, _email, _auth_data, **_kwargs):
@@ -35,11 +36,9 @@ class EasyNoopRouter:  # pylint: disable=too-few-public-methods
             body='Lorem ipsum dolor sit amet')
 
 
-
 # Technically, an authenticator has to satisfy the
 # aiosmtpd.smtp.AuthenticatorType type, but there's no way in Python to
 # communicate that to mypy.
-
 def noop_authenticator(_server, _session, _envelope, _mechanism, _auth_data):
     """A dummy custom authenticator."""
     return AuthResult(success=False)

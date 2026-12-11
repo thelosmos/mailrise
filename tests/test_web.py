@@ -168,6 +168,7 @@ def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
             'tls_certfile': '/certs/a.pem',
             'tls_keyfile': '/certs/a.key',
             'smtp_hostname': 'mail.example.com',
+            'smtp_enabled': 'on',
             'import_code': '',
         },
     )
@@ -336,3 +337,49 @@ def test_unknown_mailrise_options_survive() -> None:
         'future_option': 1,
         'match': {'later': 'y', 'from': 'x'},
     }
+
+
+def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
+    """The Inputs page and Logins page write the http section."""
+    csrf = _login(client)
+    (tmp_path / 'config').mkdir()
+    conf = tmp_path / 'config' / 'mailrise.conf'
+    conf.write_text('configs:\n  a:\n    urls: [json://localhost]\n')
+    base = {'csrf': csrf, 'tls_mode': 'off', 'http_enabled': 'on', 'http_port': '8000'}
+    res = client.post('/server', data=base)  # SMTP off, API on
+    assert res.status_code == 200, res.text
+    res = client.post(
+        '/logins',
+        data={
+            'csrf': csrf,
+            'kind': 'http',
+            'action': 'save',
+            'username': 'ha',
+            'password': 'pw',
+        },
+    )
+    assert res.status_code == 200, res.text
+    client.post('/logins', data={'csrf': csrf, 'kind': 'http', 'action': 'add_token'})
+    doc = MailriseFile.from_text(conf.read_text())
+    assert doc.data['smtp'] == {'enabled': False}
+    assert doc.data['http']['listen'] == {'port': 8000}
+    assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
+    (token,) = doc.data['http']['auth']['tokens']
+    assert 'apprise://' in client.get('/server').text
+    client.post(
+        '/logins',
+        data={'csrf': csrf, 'kind': 'http', 'action': 'delete_token', 'token': token},
+    )
+    doc = MailriseFile.from_text(conf.read_text())
+    assert 'tokens' not in doc.data['http']['auth']
+    # Turning both inputs off is refused by Mailrise's own validation.
+    res = client.post('/server', data={'csrf': csrf, 'tls_mode': 'off'})
+    assert res.status_code == 400 and 'turned off' in res.text
+    # Turning the API off keeps its settings for later.
+    res = client.post(
+        '/server', data={**base, 'http_enabled': '', 'smtp_enabled': 'on'}
+    )
+    assert res.status_code == 200
+    doc = MailriseFile.from_text(conf.read_text())
+    assert doc.data['http']['enabled'] is False
+    assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}

@@ -13,7 +13,7 @@
   <a class="brand" href="/">Mailrise</a>
   {% if user %}
   <nav>
-    {% for href, label in [('/', 'Overview'), ('/recipients', 'Recipients'), ('/logins', 'SMTP logins'), ('/server', 'Server'), ('/yaml', 'YAML'), ('/backups', 'Backups')] %}
+    {% for href, label in [('/', 'Overview'), ('/recipients', 'Recipients'), ('/server', 'Inputs'), ('/logins', 'Logins'), ('/yaml', 'YAML'), ('/backups', 'Backups')] %}
     <a href="{{ href }}" {% if path == href or (href != '/' and path.startswith(href)) %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

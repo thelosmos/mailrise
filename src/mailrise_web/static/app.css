@@ -69,3 +69,6 @@ details summary { cursor: pointer; font-weight: 600; }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); width: min(640px, 95vw); padding: 20px; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 700px) { .split { grid-template-columns: 1fr; } main { padding: 14px; } }
+label.switch { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
+label.switch input { width: auto; margin: 0; }
+.heading h2 { margin: 0; }

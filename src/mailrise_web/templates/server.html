@@ -1,30 +1,60 @@
 {% extends "base.html" %}
-{% block title %}Server{% endblock %}
+{% block title %}Inputs{% endblock %}
 {% block content %}
-<h1>Server settings</h1>
-<p class="muted">These settings are read when Mailrise starts, so changes need a container restart. Any field accepts <code>!env_var NAME [default]</code> to read the value from an environment variable.</p>
-<form method="post" action="/server" class="card">
+<h1>Inputs</h1>
+<p class="muted">How notifications reach Mailrise: as email over SMTP, through the Apprise API over HTTP, or both. Both inputs use the same recipients. These settings are read when Mailrise starts, so changes need a container restart. Any field accepts <code>!env_var NAME [default]</code>.</p>
+<form method="post" action="/server">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <fieldset>
-    <legend>SMTP listener</legend>
-    <label>Address <input name="listen_host" value="{{ values.listen_host }}" placeholder="all addresses"></label>
-    <label>Port <input name="listen_port" value="{{ values.listen_port }}" placeholder="8025"></label>
-    <label>Advertised hostname <input name="smtp_hostname" value="{{ values.smtp_hostname }}" placeholder="the system's hostname"></label>
-  </fieldset>
-  <fieldset>
-    <legend>SMTP TLS</legend>
-    <label>Mode
-      <select name="tls_mode">{% for key, label in tls_modes.items() %}<option value="{{ key }}" {% if values.tls_mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-    </label>
-    <label>Certificate chain file <input name="tls_certfile" value="{{ values.tls_certfile }}" placeholder="/certs/fullchain.pem"></label>
-    <label>Private key file <input name="tls_keyfile" value="{{ values.tls_keyfile }}" placeholder="/certs/privkey.pem"></label>
-    <p class="muted">Paths are inside the Mailrise container. With STARTTLS, SMTP logins are only accepted after STARTTLS.</p>
-  </fieldset>
-  <fieldset>
-    <legend>Advanced</legend>
+  <section class="card">
+    <div class="heading"><h2>SMTP (email)</h2><label class="switch"><input type="checkbox" name="smtp_enabled" {% if values.smtp_enabled %}checked{% endif %}> On</label></div>
+    <p class="muted">Devices and apps send email to <code>recipient@mailrise.xyz</code> through this server.</p>
+    <fieldset>
+      <legend>Listener</legend>
+      <div class="grid">
+        <label>Address <input name="listen_host" value="{{ values.listen_host }}" placeholder="all addresses"></label>
+        <label>Port <input name="listen_port" value="{{ values.listen_port }}" placeholder="8025"></label>
+        <label>Advertised hostname <input name="smtp_hostname" value="{{ values.smtp_hostname }}" placeholder="the system's hostname"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>TLS</legend>
+      <label>Mode
+        <select name="tls_mode">{% for key, label in tls_modes.items() %}<option value="{{ key }}" {% if values.tls_mode == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      </label>
+      <div class="grid">
+        <label>Certificate chain file <input name="tls_certfile" value="{{ values.tls_certfile }}" placeholder="/certs/fullchain.pem"></label>
+        <label>Private key file <input name="tls_keyfile" value="{{ values.tls_keyfile }}" placeholder="/certs/privkey.pem"></label>
+      </div>
+      <p class="muted">Paths are inside the Mailrise container. With STARTTLS, SMTP logins are only accepted after STARTTLS. Logins are on the <a href="/logins">Logins</a> page.</p>
+    </fieldset>
+  </section>
+
+  <section class="card">
+    <div class="heading"><h2>Apprise API (HTTP)</h2><label class="switch"><input type="checkbox" name="http_enabled" {% if values.http_enabled %}checked{% endif %}> On</label></div>
+    <p class="muted">Accepts notifications the way an Apprise API server does, so anything that can notify Apprise API can send to Mailrise: Apprise URLs such as <code>apprise://user:password@{{ request_host }}:{{ values.http_port or 8000 }}/<em>recipient</em></code>, Home Assistant, or <code>curl</code>. Only recipients you have configured can be reached.</p>
+    <div class="grid">
+      <label>Address <input name="http_host" value="{{ values.http_host }}" placeholder="all addresses"></label>
+      <label>Port <input name="http_port" value="{{ values.http_port }}" placeholder="8000"></label>
+    </div>
+    <div class="grid">
+      <label>HTTPS certificate file (optional) <input name="http_certfile" value="{{ values.http_certfile }}" placeholder="/certs/fullchain.pem"></label>
+      <label>HTTPS key file (optional) <input name="http_keyfile" value="{{ values.http_keyfile }}" placeholder="/certs/privkey.pem"></label>
+    </div>
+    <details>
+      <summary>How to send</summary>
+      <pre class="code">curl -X POST http://{{ request_host }}:{{ values.http_port or 8000 }}/notify/alerts \
+  -u user:password \
+  -H 'Content-Type: application/json' \
+  -d '{"title": "Backup", "body": "Finished", "type": "success"}'</pre>
+      <p class="muted">Fields: <code>body</code> (required), <code>title</code>, <code>type</code> (info, success, warning, failure), <code>format</code> (text, markdown, html), <code>tag</code>, and attachments as multipart files or JSON <code>attachments: [{filename, base64}]</code>. The title is matched like an email subject, and the sender is <code>apprise-api@mailrise.xyz</code>. Authenticate with a login (<code>-u</code>) or a token (<code>-H 'Authorization: Bearer TOKEN'</code>) from the <a href="/logins">Logins</a> page; with neither set up, the API is open to anyone who can reach the port.</p>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Advanced</h2>
     <label>Custom Python code (<code>import_code</code>) <input name="import_code" value="{{ values.import_code }}" placeholder="/config/custom.py"></label>
     <p class="muted">A Python file that defines a custom <code>router</code> and/or <code>authenticator</code>. A custom router replaces the recipients on the Recipients page.</p>
-  </fieldset>
+  </section>
   <button class="primary">Save</button>
 </form>
 {% endblock %}

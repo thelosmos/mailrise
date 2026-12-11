@@ -68,7 +68,6 @@ class HttpApiConfig(NamedTuple):
         keyfile: TLS private key file.
         logins: HTTP basic auth logins (user -> password).
         tokens: Bearer tokens that are accepted instead of a login.
-        stateless: Whether requests may bring their own Apprise URLs.
     """
     host: str = ''
     port: int = 8000
@@ -76,7 +75,6 @@ class HttpApiConfig(NamedTuple):
     keyfile: typ.Optional[str] = None
     logins: typ.Mapping[str, str] = {}
     tokens: typ.Tuple[str, ...] = ()
-    stateless: bool = False
 
     @property
     def auth_required(self) -> bool:
@@ -242,7 +240,6 @@ def _load_http(logger: Logger, node: typ.Any) -> typ.Optional[HttpApiConfig]:
         keyfile=keyfile,
         logins={str(u): str(p) for u, p in basic.items()},
         tokens=tuple(str(t) for t in tokens if t),
-        stateless=bool(node.get('stateless', False)),
     )
 
 

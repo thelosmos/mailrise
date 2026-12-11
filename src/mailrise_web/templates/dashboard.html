@@ -14,14 +14,15 @@
     <a class="button" href="/recipients/new">Add a recipient</a>
   </section>
   <section class="card">
-    <h2>SMTP server</h2>
+    <h2>Inputs</h2>
     <dl>
-      <dt>Listening on</dt><dd>{{ server.listen_host or 'all addresses' }}:{{ server.listen_port or 8025 }}</dd>
+      <dt>SMTP</dt><dd>{% if server.smtp_enabled %}{{ server.listen_host or 'all addresses' }}:{{ server.listen_port or 8025 }}{% else %}Off{% endif %}</dd>
+      <dt>Apprise API</dt><dd>{% if server.http_enabled %}{{ 'https' if server.http_certfile else 'http' }}://{{ server.http_host or 'all addresses' }}:{{ server.http_port or 8000 }}{% else %}Off{% endif %}</dd>
       <dt>TLS</dt><dd>{{ tls_modes.get(server.tls_mode, server.tls_mode) }}</dd>
-      <dt>Authentication</dt><dd>{{ (logins|length ~ ' login' ~ ('' if logins|length == 1 else 's')) if logins else 'Off (anyone who can reach the port can send)' }}</dd>
+      <dt>SMTP auth</dt><dd>{{ (logins|length ~ ' login' ~ ('' if logins|length == 1 else 's')) if logins else 'Off (anyone who can reach the port can send)' }}</dd>
       <dt>Custom code</dt><dd>{{ server.import_code or 'None' }}</dd>
     </dl>
-    <a class="button" href="/server">Server settings</a>
+    <a class="button" href="/server">Input settings</a>
   </section>
   <section class="card">
     <h2>Config file</h2>

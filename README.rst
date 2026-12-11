@@ -118,7 +118,7 @@ From PyPI
 ---------
 
 You can find Mailrise `on PyPI <https://pypi.org/project/mailrise/>`_. The
-minimum Python version is 3.8+.
+minimum Python version is 3.10+.
 
 Once installed, you should write a configuration file and then configure Mailrise
 to run as a service. Here is the suggested systemd unit file::

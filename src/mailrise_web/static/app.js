@@ -9,6 +9,25 @@
     });
   });
 
+  // Color theme: switch at once, remembered in a cookie the server reads, so
+  // the next page is drawn in the right colors from the start.
+  document.querySelectorAll('form.theme button[name="theme"]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.preventDefault();
+      const theme = button.value;
+      const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+      document.cookie = `mailrise_theme=${theme}; Path=/; Max-Age=34560000; SameSite=Lax${secure}`;
+      const root = document.documentElement;
+      if (theme === 'auto') root.removeAttribute('data-theme');
+      else root.setAttribute('data-theme', theme);
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.content = theme === 'auto' ? 'light dark' : theme;
+      button.form.querySelectorAll('button').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === button));
+      });
+    });
+  });
+
   const rows = document.getElementById('url-rows');
   if (!rows) return;
 

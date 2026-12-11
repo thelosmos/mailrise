@@ -56,6 +56,16 @@ from mailrise_web.settings import Settings
 
 _logger = logging.getLogger(__name__)
 
+THEMES = ('auto', 'light', 'dark')
+THEME_COOKIE = 'mailrise_theme'
+
+
+def _theme(request: Request) -> str:
+    """The color theme the browser chose: auto (system setting), light or dark."""
+    theme = request.cookies.get(THEME_COOKIE, 'auto')
+    return theme if theme in THEMES else 'auto'
+
+
 CONDITION_NAMES = {
     'input': 'arrives through',
     'login': 'login',
@@ -190,6 +200,7 @@ def create_app(
                 'user': request.session.get('user'),
                 'path': request.url.path,
                 'request_host': request.url.hostname or 'mailrise',
+                'theme': _theme(request),
             }
         )
         return templates.TemplateResponse(
@@ -325,6 +336,34 @@ def create_app(
         request.session.clear()
         request.session.update({'user': username, 'since': int(time.time()) + 1})
         return redirect('/')
+
+    @app.post('/theme')
+    async def set_theme(request: Request):
+        data = await form(request)
+        theme = str(data.get('theme', ''))
+        if theme not in THEMES:
+            theme = 'auto'
+        back = urlsplit(request.headers.get('referer', ''))
+        # Only go back to a page of this site (no open redirect).
+        target = back.path or '/'
+        if (
+            not target.startswith('/')
+            or target.startswith('//')
+            or '\\' in target
+            or (back.netloc and back.netloc != request.url.netloc)
+        ):
+            target = '/'
+        if back.query and target != '/':
+            target += '?' + back.query
+        response = redirect(target)
+        response.set_cookie(
+            THEME_COOKIE,
+            theme,
+            max_age=400 * 24 * 3600,
+            samesite='lax',
+            secure=settings.secure_cookies,
+        )
+        return response
 
     @app.post('/logout')
     async def logout(request: Request):

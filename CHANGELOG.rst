@@ -25,6 +25,8 @@ This is the first release of the thelosmos/mailrise fork.
   tokens, and a guided form for every Apprise service
 - Web interface: "Arrives through" and "Login is" conditions on recipients,
   named API tokens, and a tester that shows which recipient gets a message
+- Web interface: light and dark mode, following the system setting by default,
+  with a remembered Auto/Light/Dark switch
 
 Version 1.4.0
 =============

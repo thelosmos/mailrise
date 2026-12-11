@@ -9,13 +9,13 @@ mailrise
 
 An SMTP gateway for Apprise notifications.
 
-.. |docker| image:: https://badgen.net/docker/pulls/yoryan/mailrise
+.. |docker| image:: https://badgen.net/docker/pulls/thelosmos/mailrise
   :alt: Docker pulls
 
-.. |commit| image:: https://badgen.net/github/last-commit/yoryan/mailrise/main
+.. |commit| image:: https://badgen.net/github/last-commit/thelosmos/mailrise/main
   :alt: Last commit
 
-.. |checks| image:: https://badgen.net/github/checks/yoryan/mailrise
+.. |checks| image:: https://badgen.net/github/checks/thelosmos/mailrise
   :alt: Checks status
 
 |docker| |commit| |checks|
@@ -100,7 +100,7 @@ As a Docker container
 ---------------------
 
 An official Docker image is available
-`from Docker Hub <https://hub.docker.com/r/yoryan/mailrise>`_. To use it, you
+`from Docker Hub <https://hub.docker.com/r/thelosmos/mailrise>`_. To use it, you
 must bind mount a configuration file to ``/etc/mailrise.conf``. This mount must
 be a *file*, not a directory, and it cannot override anything else in /etc.
 
@@ -128,7 +128,7 @@ From PyPI
 ---------
 
 You can find Mailrise `on PyPI <https://pypi.org/project/mailrise/>`_. The
-minimum Python version is 3.8+.
+minimum Python version is 3.10+.
 
 Once installed, you should write a configuration file and then configure Mailrise
 to run as a service. Here is the suggested systemd unit file::
@@ -371,7 +371,7 @@ docker-compose.yml:
 .. code-block:: yaml
 
     mailrise:
-      image: yoryan/mailrise
+      image: thelosmos/mailrise
       container_name: mailrise
       restart: unless-stopped
       volumes:

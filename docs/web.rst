@@ -31,6 +31,9 @@ What it does
 - **Backups**: the previous version of the file is kept on every save
   (20 by default) and can be viewed or restored.
 - **Send a test email** through the SMTP server, to check the whole path.
+- **Light and dark mode**: the switch at the top right of every page picks
+  Auto (follow the device's setting, the default), Light or Dark. The choice
+  is remembered in this browser (a ``mailrise_theme`` cookie).
 
 Values can be written as ``!env_var NAME [default]`` in any field to read them
 from the environment, as in a hand-written file.

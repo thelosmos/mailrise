@@ -515,3 +515,33 @@ def test_build_url_with_list_token_for_a_part() -> None:
 
     url = catalog.build_url('ntfy', {'targets': ['home-alerts']}, {})
     assert 'home-alerts' in url
+
+
+def test_theme_switch(client: TestClient) -> None:
+    """The theme choice is remembered in a cookie and drawn by the server."""
+    page = client.get('/login')
+    assert 'data-theme' not in page.text.split('>', 2)[1]  # auto by default
+    assert 'content="light dark"' in page.text
+    csrf = _csrf(page.text)
+    res = client.post(
+        '/theme',
+        data={'csrf': csrf, 'theme': 'dark'},
+        headers={'referer': 'http://testserver/login?next=x'},
+        follow_redirects=False,
+    )
+    assert res.status_code == 303 and res.headers['location'] == '/login?next=x'
+    assert client.cookies.get('mailrise_theme') == 'dark'
+    page = client.get('/login')
+    assert '<html lang="en" data-theme="dark">' in page.text
+    assert 'value="dark" aria-pressed="true"' in page.text
+    # Never redirect off the site, and ignore unknown themes.
+    for referer in ('https://evil.example/x', 'http://testserver//evil.example/'):
+        res = client.post(
+            '/theme',
+            data={'csrf': csrf, 'theme': 'neon'},
+            headers={'referer': referer},
+            follow_redirects=False,
+        )
+        assert res.headers['location'] == '/'
+    assert client.cookies.get('mailrise_theme') == 'auto'
+    assert client.post('/theme', data={'theme': 'dark'}).status_code == 403

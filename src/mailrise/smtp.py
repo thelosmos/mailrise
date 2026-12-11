@@ -88,7 +88,7 @@ class AppriseHandler(typ.NamedTuple):
             return f'450 router had internal exception: {exc}'
 
         results = await asyncio.gather(
-            *(_apprise_notify(self.config, data) for data in to_send),
+            *(apprise_notify(self.config, data) for data in to_send),
             return_exceptions=True
         )
         if any(isinstance(result, AppriseNotifyFailure) for result in results):
@@ -173,18 +173,21 @@ def _logmessage(msg: r.EmailMessage) -> str:
             f'body: [ {body} ]{attachments_field}')
 
 
-async def _apprise_notify(config: MailriseConfig, data: r.AppriseNotification):
+async def apprise_notify(config: MailriseConfig, data: r.AppriseNotification):
+    """Send one notification through Apprise. Raises AppriseNotifyFailure."""
     ap_config = apprise.AppriseConfig(asset=data.asset or r.DEFAULT_ASSET)
     ap_config.add_config(data.config, format=data.config_format)
     ap_instance = apprise.Apprise(ap_config)
 
     attach_base = [_AttachMailrise(config, attach) for attach in data.attachments]
+    extra: dict[str, typ.Any] = {} if data.tag is None else {'tag': data.tag}
     success = await ap_instance.async_notify(
         title=data.title,
         body=data.body,
         body_format=data.body_format,
         notify_type=data.notify_type,
-        attach=attach_base
+        attach=attach_base,
+        **extra
     )
     # NOTE: This should probably be called by Apprise itself, but it isn't?
     for base in attach_base:

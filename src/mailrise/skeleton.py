@@ -194,14 +194,51 @@ def _load_initial(path: str, tolerate_errors: bool) -> typ.Optional[MailriseConf
         return None
 
 
-def _started(controller: UnthreadedController) -> UnthreadedController:
-    begin_controller(controller)
-    return controller
+class Listeners:
+    """The inputs Mailrise serves: the SMTP server and the HTTP API."""
+
+    def __init__(self, eloop: asyncio.AbstractEventLoop,
+                 get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> None:
+        self.eloop = eloop
+        self.get_config = get_config
+        self.smtp: typ.Optional[UnthreadedController] = None
+        self.http: typ.Any = None
+
+    def start(self, config: MailriseConfig) -> typ.Optional[UnthreadedController]:
+        """Start the inputs this configuration turns on. Returns the SMTP
+        controller, if any."""
+        if config.smtp_enabled:
+            self.smtp = make_controller(config, self.eloop)
+            begin_controller(self.smtp)
+            _logger.info('SMTP server listening on %s:%d',
+                         config.listen_host or '0.0.0.0', config.listen_port)
+        else:
+            _logger.info('The SMTP server is turned off')
+        if config.http is not None:
+            try:
+                # pylint: disable=import-outside-toplevel
+                from mailrise.http_api import start_api
+            except ImportError as exc:
+                _logger.critical('The HTTP API needs extra packages. Install them '
+                                 'with: pip install "mailrise[web]" (%s)', exc)
+                raise SystemExit(1) from exc
+            self.http = start_api(self.eloop, config.http, self.get_config)
+            _logger.info('Apprise API listening on %s://%s:%d',
+                         'https' if config.http.certfile else 'http',
+                         config.http.host or '0.0.0.0', config.http.port)
+        return self.smtp
+
+    def stop(self) -> None:
+        """Stop listening."""
+        if self.smtp is not None and self.smtp.server is not None:
+            self.smtp.end()
+        if self.http is not None:
+            self.http.should_exit = True
 
 
 def main(args: list[str]) -> None:
-    """Loads the configuration specified on the command-line and starts an SMTP
-    server.
+    """Loads the configuration specified on the command-line and starts the
+    SMTP server and/or HTTP API.
 
     Args:
       args (List[str]): command line parameters as list of strings
@@ -214,13 +251,19 @@ def main(args: list[str]) -> None:
 
     config = _load_initial(pargs.config, tolerate_errors=web)
     eloop = new_event_loop()
-    controller = make_controller(config, eloop) if config else None
+    asyncio.set_event_loop(eloop)
 
-    reloader = None
+    reloader: typ.Optional[ConfigReloader] = None
+
+    def current_config() -> typ.Optional[MailriseConfig]:
+        return reloader.config if reloader is not None else config
+
+    listeners = Listeners(eloop, current_config)
+    controller = listeners.start(config) if config else None
+
     if (pargs.reload or web) and pargs.config != '-':
-        reloader = ConfigReloader(
-            pargs.config, controller, config,
-            start=lambda new: _started(make_controller(new, eloop)))
+        reloader = ConfigReloader(pargs.config, controller, config,
+                                  start=listeners.start)
         try:
             eloop.add_signal_handler(signal.SIGHUP, reloader.reload)
         except (NotImplementedError, AttributeError):
@@ -247,12 +290,10 @@ def main(args: list[str]) -> None:
 
     def clean_exit():
         _logger.info('Caught exit signal...')
-        if reloader is not None and reloader.controller is not None:
-            reloader.controller.end()
-        elif controller is not None:
-            controller.end()
+        listeners.stop()
         if web_server is not None:
             web_server.should_exit = True
+        if web_server is not None or listeners.http is not None:
             eloop.call_later(1.0, eloop.stop)
         else:
             eloop.stop()
@@ -265,15 +306,21 @@ def main(args: list[str]) -> None:
         # up a handler.
         pass
 
-    if controller is not None:
-        controller.begin()
     eloop.run_forever()
 
 
 # Settings that are bound when the SMTP listener starts. Changing any of these
 # requires restarting Mailrise.
 _RESTART_FIELDS = ('listen_host', 'listen_port', 'tls_mode', 'tls_certfile',
-                   'tls_keyfile', 'smtp_hostname')
+                   'tls_keyfile', 'smtp_hostname', 'smtp_enabled')
+
+
+def _http_listener(config: MailriseConfig) -> typ.Any:
+    """The HTTP API settings that need a restart (logins and tokens don't)."""
+    http = config.http
+    if http is None:
+        return None
+    return (http.host, http.port, http.certfile, http.keyfile)
 
 
 class ConfigReloader:
@@ -326,22 +373,23 @@ class ConfigReloader:
                 'Configuration reload failed; keeping the previous configuration')
             return False
 
-        if self.config is None or self.controller is None:
-            # Nothing was listening yet: start the SMTP server now.
+        if self.config is None:
+            # Nothing was listening yet: start the inputs now.
             if self.start is None:
                 return False
             try:
                 self.controller = self.start(new)
             except Exception:  # pylint: disable=broad-except
-                logger.exception('Could not start the SMTP server')
+                logger.exception('Could not start listening')
                 self.controller = None
                 return False
             self.config = new
-            logger.info('SMTP server started')
             return True
 
         changed = [f for f in _RESTART_FIELDS
                    if getattr(new, f) != getattr(self.config, f)]
+        if _http_listener(new) != _http_listener(self.config):
+            changed.append('http')
         if changed:
             logger.warning('These settings changed but need a restart to take '
                            'effect: %s',
@@ -357,8 +405,9 @@ class ConfigReloader:
             else:
                 new = new._replace(authenticator=self.config.authenticator)
 
-        self.controller.handler = AppriseHandler(config=new)
-        self.controller.SMTP_kwargs['authenticator'] = new.authenticator
+        if self.controller is not None:
+            self.controller.handler = AppriseHandler(config=new)
+            self.controller.SMTP_kwargs['authenticator'] = new.authenticator
         self.config = new
         logger.info('Configuration reloaded')
         return True

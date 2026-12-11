@@ -84,6 +84,8 @@ class AppriseNotification(typ.NamedTuple):
             will autodetect (with some slight overhead).
         asset: The Apprise asset, which controls the icon sent with the
             notification. If None, use some flavor of the Mailrise logo.
+        tag: Only notify the Apprise URLs with these tags. If None, notify
+            them all.
     """
     config: str
     title: str
@@ -93,6 +95,7 @@ class AppriseNotification(typ.NamedTuple):
     attachments: typ.List[EmailAttachment] = []
     config_format: typ.Literal['text', 'yaml'] | None = None
     asset: AppriseAsset | None = None
+    tag: typ.Any = None
 
 
 class Router(metaclass=ABCMeta):  # pylint: disable=too-few-public-methods

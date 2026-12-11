@@ -82,7 +82,9 @@ class AppriseHandler(typ.NamedTuple):
             to_send = [data async for data in self.config.router.email_to_apprise(
                            logger=self.config.logger,
                            email=notification,
-                           auth_data=session.auth_data
+                           auth_data=session.auth_data,
+                           source='smtp',
+                           login=_login_name(session)
                        )]
         except Exception as exc:  # pylint: disable=broad-except
             return f'450 router had internal exception: {exc}'
@@ -97,6 +99,14 @@ class AppriseHandler(typ.NamedTuple):
             return '450 failed to send notification'
 
         return '250 OK'
+
+
+def _login_name(session: Session) -> typ.Optional[str]:
+    """The SMTP login a session authenticated with, if any."""
+    login = getattr(session, 'login_data', None)
+    if isinstance(login, bytes):
+        return login.decode('utf-8', errors='replace')
+    return str(login) if login else None
 
 
 def _parsemessage(msg: StdlibEmailMessage, envelope: Envelope) -> r.EmailMessage:

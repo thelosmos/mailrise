@@ -74,7 +74,7 @@ def test_config_loading() -> None:
     assert config.http is not None
     assert config.http.port == 8000
     assert config.http.logins == {'alice': 'secret'}
-    assert config.http.tokens == ('tok123',)
+    assert config.http.tokens == {'token1': 'tok123'}
     assert _config('configs: {a: {urls: [json://x]}}').http is None
     with pytest.raises(SystemExit):
         _config('smtp: {enabled: false}\nconfigs: {a: {urls: [json://x]}}')
@@ -186,3 +186,38 @@ def test_no_auth_configured(sent: list[AppriseNotification]) -> None:
     assert config.http is not None and not config.http.auth_required
     res = _client(config).post('/notify/alerts', json={'body': 'b'})
     assert res.status_code == 200
+
+
+def test_routing_by_api_login(sent: list[AppriseNotification]) -> None:
+    """API requests route on input and on the login or token name used."""
+    config = _config("""
+http:
+  auth:
+    basic: {alice: secret}
+    tokens: {grafana: tokG, ci: tokC}
+configs:
+  alerts:
+    urls: [json://grafana]
+    mailrise:
+      match: {input: api, login: grafana}
+  "alerts*":
+    urls: [json://others]
+    mailrise:
+      match: {input: api}
+  "*":
+    urls: [json://smtp]
+""")
+    assert config.http is not None
+    assert config.http.tokens == {'grafana': 'tokG', 'ci': 'tokC'}
+    client = _client(config)
+    cases: list[tuple[dict[str, str], typ.Any, str]] = [
+        ({'Authorization': 'Bearer tokG'}, None, 'grafana'),
+        ({'Authorization': 'Bearer tokC'}, None, 'others'),
+        ({}, ('alice', 'secret'), 'others'),
+    ]
+    for headers, auth, expected in cases:
+        res = client.post(
+            '/notify/alerts', json={'body': 'x'}, headers=headers, auth=auth
+        )
+        assert res.status_code == 200, res.text
+        assert f'json://{expected}' in sent.pop().config

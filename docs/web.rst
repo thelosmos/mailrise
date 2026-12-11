@@ -10,8 +10,9 @@ What it does
 ============
 
 - **Recipients**: add, edit, reorder and delete the entries under
-  ``configs``: the address or wildcard pattern, sender and subject filters
-  (``mailrise.match``), the Apprise URLs and their
+  ``configs``: the address or wildcard pattern, the conditions a message
+  must meet (``mailrise.match``: input, login or token, sender, subject),
+  the Apprise URLs and their
   tags, the title and body templates, the body format, and any other Apprise
   YAML keys. "Add a service" opens a guided form for any of the services your
   installed Apprise supports (about 200), with every field and option Apprise
@@ -19,7 +20,10 @@ What it does
   built and checked by Apprise itself, so what you save is always valid. "Send test notification" sends straight through Apprise.
 - **Inputs**: turn the SMTP server and the Apprise API on or off, and set
   each one's address, port and TLS, plus ``import_code``.
-- **Logins**: SMTP logins, and Apprise API logins and bearer tokens.
+  Below the list, "Which recipient gets a message?" tries an address, input,
+  login, sender and subject against the saved file and shows which recipient
+  would take it, and why the others were skipped. Nothing is sent.
+- **Logins**: SMTP logins, and Apprise API logins and named bearer tokens.
 - **YAML**: the whole file in a text editor, for anything else. Saving here
   keeps your comments; saving from the other pages rewrites the file without
   them.
@@ -63,7 +67,10 @@ type works like the ``.failure`` suffix. Only configured recipients can be
 reached; requests can't bring their own Apprise URLs.
 
 Protect the API with logins or tokens on the **Logins** page; with neither, it
-is open to anyone who can reach its port. It listens on port 8000 by default.
+is open to anyone who can reach its port. Each token has a name. To send a
+token's or login's messages somewhere of their own, tick only "Apprise API"
+under "Arrives through" on a recipient and put the name under "Login is"
+(``match.input: api`` and ``match.login: <name>`` in the YAML). It listens on port 8000 by default.
 
 Running it
 ==========

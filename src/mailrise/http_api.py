@@ -58,22 +58,39 @@ class BadRequest(Exception):
     """The request could not be understood."""
 
 
-def _authorized(request: Request, http: HttpApiConfig) -> bool:
-    if not http.auth_required:
-        return True
+class _Unauthorized(Exception):
+    """The request did not present valid credentials."""
+
+
+def _identify(request: Request, http: HttpApiConfig) -> typ.Optional[str]:
+    """Check the request's credentials.
+
+    Returns the name of the login or token used (None if the API is open and no
+    credentials were sent), or raises _Unauthorized."""
     header = request.headers.get('authorization', '')
     scheme, _, value = header.partition(' ')
+    value = value.strip()
     if scheme.lower() == 'bearer' and value:
-        return any(secrets.compare_digest(value.strip(), t) for t in http.tokens)
-    if scheme.lower() == 'basic' and value:
+        found = None
+        for name, token in http.tokens.items():
+            if secrets.compare_digest(value.encode(), token.encode()):
+                found = name
+        if found is not None:
+            return found
+    elif scheme.lower() == 'basic' and value:
         try:
-            decoded = base64.b64decode(value.strip(), validate=True).decode('utf-8')
+            decoded = base64.b64decode(value, validate=True).decode('utf-8')
         except (binascii.Error, UnicodeDecodeError):
-            return False
+            decoded = ''
         user, _, password = decoded.partition(':')
         expected = http.logins.get(user)
-        return expected is not None and secrets.compare_digest(password, expected)
-    return False
+        if expected is not None and secrets.compare_digest(
+            password.encode(), expected.encode()
+        ):
+            return user
+    if http.auth_required:
+        raise _Unauthorized()
+    return None
 
 
 async def _read_payload(
@@ -143,7 +160,9 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
         config = get_config()
         if config is None or config.http is None:
             return JSONResponse({'error': 'the HTTP API is not configured'}, 503)
-        if not _authorized(request, config.http):
+        try:
+            login = _identify(request, config.http)
+        except _Unauthorized:
             return JSONResponse(
                 {'error': 'authentication required'},
                 401,
@@ -182,15 +201,20 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MailriseConfig]]) -> St
         )
         logger = config.logger
         logger.info(
-            'Accepted Apprise API request for %s from %s',
+            'Accepted Apprise API request for %s from %s (login: %s)',
             key,
             request.client.host if request.client else 'unknown',
+            login or 'none',
         )
         try:
             to_send = [
                 n
                 async for n in config.router.email_to_apprise(
-                    logger=logger, email=email, auth_data=None
+                    logger=logger,
+                    email=email,
+                    auth_data=None,
+                    source='api',
+                    login=login,
                 )
             ]
         except Exception as exc:  # pylint: disable=broad-except

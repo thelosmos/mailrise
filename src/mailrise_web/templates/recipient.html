@@ -22,9 +22,18 @@
   </section>
 
   <section class="card">
-    <h2>Only for some emails (optional)</h2>
-    <p class="muted">Limit this recipient to emails from certain senders or with certain subjects. Use one pattern per line; <code>*</code> matches anything, and case is ignored. When both are set, an email must match both. Emails that don't match fall through to the next recipient in the list whose address also fits, for example a wildcard like <code>{{ (r.key or 'cameras') ~ '*' }}</code>.</p>
+    <h2>Only for some messages (optional)</h2>
+    <p class="muted">Limit this recipient to messages that arrive a certain way, or come from certain senders or with certain subjects. Use one pattern per line; <code>*</code> matches anything, and case is ignored. When several conditions are set, a message must meet all of them. Messages that don't match fall through to the next recipient in the list whose address also fits, for example a wildcard like <code>{{ (r.key or 'cameras') ~ '*' }}</code>.</p>
     <div class="grid">
+      <fieldset class="inputs">
+        <legend>Arrives through</legend>
+        <label class="option"><input type="checkbox" name="match_input" value="smtp" {% if not r.match_input or 'smtp' in r.match_input %}checked{% endif %}> SMTP (email)</label>
+        <label class="option"><input type="checkbox" name="match_input" value="api" {% if not r.match_input or 'api' in r.match_input %}checked{% endif %}> Apprise API</label>
+      </fieldset>
+      <label>Login is any of
+        <textarea name="match_login" rows="3" class="mono" spellcheck="false" placeholder="grafana">{{ r.match_login|join('\n') }}</textarea>
+        <small class="muted">An SMTP login, an Apprise API login or an API token name. {% if login_names %}Yours: {% for name, kind in login_names %}<code title="{{ kind }}">{{ name }}</code> ({{ kind }}){% if not loop.last %}, {% endif %}{% endfor %}.{% else %}Add logins and tokens under <a href="/logins">Logins</a>.{% endif %} Messages sent without a login never match.</small>
+      </label>
       <label>Sender address is any of
         <textarea name="match_from" rows="3" class="mono" spellcheck="false" placeholder="*@frontdoor.lan">{{ r.match_from|join('\n') }}</textarea>
       </label>

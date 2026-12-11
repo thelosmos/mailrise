@@ -151,6 +151,7 @@ async def test_match_rules_no_fallback() -> None:
     '{ to: "*" }',
     '{ subject: 5 }',
     '{ from: [ "a@b.c", 5 ] }',
+    '{ input: email }',
 ])
 def test_match_rules_errors(match: str) -> None:
     """Tests that malformed match rules are rejected."""
@@ -163,3 +164,38 @@ def test_match_rules_errors(match: str) -> None:
                 mailrise:
                   match: {match}
         """)
+
+
+@pytest.mark.asyncio
+async def test_match_input_and_login() -> None:
+    """Tests choosing a configuration by input and login."""
+    router = _load_router("""
+        configs:
+          alerts:
+            urls: [json://ops-only]
+            mailrise:
+              match:
+                input: api
+                login: ["ops", "ci-*"]
+          "alerts*":
+            urls: [json://smtp-only]
+            mailrise:
+              match:
+                input: SMTP
+          "*":
+            urls: [json://catch-all]
+    """)
+
+    async def route(source: str, login: str | None) -> list[str]:
+        email = _email('a@b.c', 's', 'alerts@mailrise.xyz')
+        return [n.config async for n in router.email_to_apprise(
+            _logger, email, None, source=source, login=login)]
+
+    assert 'ops-only' in (await route('api', 'ops'))[0]
+    assert 'ops-only' in (await route('api', 'ci-github'))[0]
+    assert 'catch-all' in (await route('api', 'alice'))[0]
+    assert 'catch-all' in (await route('api', None))[0]
+    assert 'smtp-only' in (await route('smtp', 'ops'))[0]
+    # Without a source, a message counts as SMTP (custom callers, old code).
+    assert 'smtp-only' in (await _route(router, _email(
+        'a@b.c', 's', 'alerts@mailrise.xyz')))[0]

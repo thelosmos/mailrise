@@ -43,8 +43,9 @@ configuration files and adds:
   over HTTP the way an `Apprise API <https://github.com/caronc/apprise-api>`_
   server does, so Home Assistant, ``apprise://`` URLs and scripts can send to
   it.
-- **Sender and subject filters** (``mailrise.match``) to route emails to the
-  same address differently, for example by camera.
+- **Routing conditions** (``mailrise.match``) to route messages to the same
+  address differently by sender, subject, input (SMTP or the Apprise API) or
+  the login or API token they were sent with.
 - **Current dependencies**: works with Apprise 1.4 up to 2.x, tested in CI on
   Python 3.10 to 3.14.
 - **A refreshed container image** on Python 3.14, published to
@@ -297,8 +298,14 @@ configs.<name>.mailrise.match.from     string or  Only use this configuration if
                                                   whose ``<name>`` fits the recipient, in file order. If none is left, the
                                                   email is not forwarded for that recipient. Since every ``<name>`` must be
                                                   unique, add the fallback under a wildcard such as ``"cameras*"``.
-configs.<name>.mailrise.match.subject  string or  Like ``match.from``, but matched against the email subject. When both are
-                                       list       set, the email has to meet both.
+configs.<name>.mailrise.match.subject  string or  Like ``match.from``, but matched against the email subject. When several
+                                       list       ``match`` conditions are set, the message has to meet all of them.
+configs.<name>.mailrise.match.input    string or  Only use this configuration for messages that arrive through these inputs:
+                                       list       ``smtp`` (email) or ``api`` (the Apprise API, see ``http``).
+configs.<name>.mailrise.match.login    string or  Only use this configuration for messages sent with one of these logins,
+                                       list       as fnmatch patterns: an ``smtp.auth.basic`` user, an ``http.auth.basic``
+                                                  user, or an ``http.auth.tokens`` token name. Messages sent without a
+                                                  login never match.
 import_code                            string     Allows advanced users to supply their own Python code to replace key
                                                   components of Mailrise. Place the path to the Python source file here.
                                                   See "Custom routers and authenticators" below. Custom routers ignore any
@@ -348,8 +355,10 @@ http.listen.port                       number     The network port to listen on.
 http.tls.certfile                      string     With ``http.tls.keyfile``, serve HTTPS using this certificate chain.
 http.tls.keyfile                       string     The private key for ``http.tls.certfile``.
 http.auth.basic                        dictionary HTTP basic auth logins (username: password), like ``smtp.auth.basic``.
-http.auth.tokens                       list       Bearer tokens accepted in an ``Authorization: Bearer`` header. With no
-                                                  logins and no tokens, the API is open to anyone who can reach it.
+http.auth.tokens                       dictionary Bearer tokens accepted in an ``Authorization: Bearer`` header, as
+                                       or list    ``name: token``. The name is what ``match.login`` refers to. A plain list
+                                                  also works; its tokens are named ``token1``, ``token2`` and so on. With
+                                                  no logins and no tokens, the API is open to anyone who can reach it.
 ====================================== ========== ==========================================================================
 
 .. _template-strings:

@@ -359,16 +359,23 @@ def test_http_api_settings_and_auth(client: TestClient, tmp_path: Path) -> None:
         },
     )
     assert res.status_code == 200, res.text
-    client.post('/logins', data={'csrf': csrf, 'kind': 'http', 'action': 'add_token'})
+    add = {'csrf': csrf, 'kind': 'http', 'action': 'add_token', 'token_name': 'ci'}
+    assert client.post('/logins', data=add).status_code == 200
+    assert client.post('/logins', data=add).status_code == 400  # duplicate name
     doc = MailriseFile.from_text(conf.read_text())
     assert doc.data['smtp'] == {'enabled': False}
     assert doc.data['http']['listen'] == {'port': 8000}
     assert doc.data['http']['auth']['basic'] == {'ha': 'pw'}
-    (token,) = doc.data['http']['auth']['tokens']
+    assert list(doc.data['http']['auth']['tokens']) == ['ci']
     assert 'apprise://' in client.get('/server').text
     client.post(
         '/logins',
-        data={'csrf': csrf, 'kind': 'http', 'action': 'delete_token', 'token': token},
+        data={
+            'csrf': csrf,
+            'kind': 'http',
+            'action': 'delete_token',
+            'token_name': 'ci',
+        },
     )
     doc = MailriseFile.from_text(conf.read_text())
     assert 'tokens' not in doc.data['http']['auth']
@@ -430,6 +437,76 @@ def test_service_form_api(client: TestClient) -> None:
     services = client.get('/api/services').json()['services']
     discord = next(s for s in services if s['name'] == 'Discord')
     assert {t['key'] for t in discord['tokens']} >= {'webhook_id', 'webhook_token'}
+
+
+def test_input_and_login_conditions(client: TestClient, tmp_path: Path) -> None:
+    """The recipient form saves match.input/login, and the tester explains."""
+    csrf = _login(client)
+    conf = tmp_path / 'config' / 'mailrise.conf'
+    conf.parent.mkdir(exist_ok=True)
+    conf.write_text(
+        'smtp:\n  auth:\n    basic: {camera: pw}\n'
+        'http:\n  auth:\n    tokens: [tokA]\n'
+        'configs:\n  "*":\n    urls: [json://catch-all]\n'
+    )
+    common = {
+        'csrf': csrf,
+        'url': ['json://localhost'],
+        'tags': [''],
+        'options': ['{}'],
+        'title_template': '$subject',
+        'body_template': '$body',
+        'body_format': '',
+        'extra': '',
+        'original': '',
+    }
+    res = client.post(
+        '/recipients/save',
+        data={
+            **common,
+            'key': 'alerts',
+            'match_input': ['api'],
+            'match_login': 'token1\nci-*\n',
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert 'token1' in res.text and 'API token' in res.text  # login suggestions
+    # Both inputs ticked means no input condition.
+    res = client.post(
+        '/recipients/save',
+        data={**common, 'key': 'other', 'match_input': ['smtp', 'api']},
+    )
+    assert res.status_code == 200, res.text
+    doc = MailriseFile.from_text(conf.read_text())
+    assert doc.data['configs']['alerts']['mailrise']['match'] == {
+        'input': 'api',
+        'login': ['token1', 'ci-*'],
+    }
+    assert 'match' not in doc.data['configs']['other']['mailrise']
+    (alerts,) = [r for r in doc.recipients() if r.key == 'alerts']
+    assert alerts.match_input == ['api'] and alerts.match_login == ['token1', 'ci-*']
+    # Move "alerts" in front of the catch-all.
+    client.post(
+        '/recipients/move', data={'csrf': csrf, 'key': 'alerts', 'direction': 'up'}
+    )
+    page = client.get(
+        '/recipients',
+        params={'address': 'alerts', 'source': 'api', 'login': 'token1'},
+    )
+    assert 'Goes to <strong>alerts</strong>' in page.text
+    page = client.get(
+        '/recipients',
+        params={'address': 'alerts', 'source': 'smtp', 'login': 'camera'},
+    )
+    assert 'Goes to <strong>*</strong>' in page.text
+    assert "arrives through, login doesn't match" in page.text
+
+
+def test_named_tokens_from_list() -> None:
+    """Tokens written as a list get the names Mailrise gives them."""
+    doc = MailriseFile.from_text('http:\n  auth:\n    tokens: [a, b]\n')
+    assert doc.http_tokens() == {'token1': 'a', 'token2': 'b'}
+    assert ('token2', 'API token') in doc.login_names()
 
 
 def test_build_url_with_list_token_for_a_part() -> None:

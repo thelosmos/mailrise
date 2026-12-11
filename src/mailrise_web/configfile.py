@@ -159,6 +159,10 @@ class UrlEntry:
         return {self.url if isinstance(self.url, str) else str(self.url): [opts]}
 
 
+MATCH_FIELDS = ('from', 'subject', 'input', 'login')
+"""The `mailrise.match` conditions the recipient form edits."""
+
+
 @dataclass
 class Recipient:
     """A Mailrise `configs:` entry.
@@ -172,6 +176,8 @@ class Recipient:
         extra: Other Apprise YAML keys (version, tag, asset, include...).
         match_from: Sender address patterns this recipient is limited to.
         match_subject: Subject patterns this recipient is limited to.
+        match_input: Inputs ('smtp', 'api') this recipient is limited to.
+        match_login: Login or API token name patterns it is limited to.
         mailrise_extra: Other keys under `mailrise:`, kept as they were.
     """
 
@@ -183,6 +189,8 @@ class Recipient:
     extra: dict[str, typ.Any] = field(default_factory=dict)
     match_from: list[str] = field(default_factory=list)
     match_subject: list[str] = field(default_factory=list)
+    match_input: list[str] = field(default_factory=list)
+    match_login: list[str] = field(default_factory=list)
     mailrise_extra: dict[str, typ.Any] = field(default_factory=dict)
 
     @classmethod
@@ -195,7 +203,7 @@ class Recipient:
         match = dict(match) if isinstance(match, dict) else {}
         known = ('title_template', 'body_template', 'body_format')
         mr_extra = {k: v for k, v in mr_cfg.items() if k not in known + ('match',)}
-        match_extra = {k: v for k, v in match.items() if k not in ('from', 'subject')}
+        match_extra = {k: v for k, v in match.items() if k not in MATCH_FIELDS}
         if match_extra:
             mr_extra['match'] = match_extra
         urls_node = node.pop('urls', None)
@@ -214,6 +222,8 @@ class Recipient:
             extra=node,
             match_from=_patterns(match.get('from')),
             match_subject=_patterns(match.get('subject')),
+            match_input=[p.lower() for p in _patterns(match.get('input'))],
+            match_login=_patterns(match.get('login')),
             mailrise_extra=mr_extra,
         )
 
@@ -238,6 +248,8 @@ class Recipient:
         for name, patterns in (
             ('from', self.match_from),
             ('subject', self.match_subject),
+            ('input', self.match_input),
+            ('login', self.match_login),
         ):
             if len(patterns) == 1:
                 match[name] = patterns[0]
@@ -486,16 +498,31 @@ class MailriseFile:
         """Replace the HTTP API basic auth logins."""
         self._set_http_auth({**self._http_auth(), 'basic': logins})
 
-    def http_tokens(self) -> list[typ.Any]:
-        """Bearer tokens accepted by the HTTP API."""
+    def http_tokens(self) -> dict[str, typ.Any]:
+        """Bearer tokens accepted by the HTTP API: name -> token.
+
+        Tokens written as a plain list get the names Mailrise gives them
+        (token1, token2...), so saving them back as a mapping keeps any
+        `match.login` conditions working."""
         tokens = self._http_auth().get('tokens')
         if isinstance(tokens, (str, EnvVar)):
-            return [tokens]
-        return list(tokens) if isinstance(tokens, list) else []
+            tokens = [tokens]
+        if isinstance(tokens, list):
+            return {f'token{i}': t for i, t in enumerate(tokens, 1)}
+        return (
+            {str(k): v for k, v in tokens.items()} if isinstance(tokens, dict) else {}
+        )
 
-    def set_http_tokens(self, tokens: list[typ.Any]) -> None:
-        """Replace the HTTP API bearer tokens."""
+    def set_http_tokens(self, tokens: dict[str, typ.Any]) -> None:
+        """Replace the HTTP API bearer tokens (name -> token)."""
         self._set_http_auth({**self._http_auth(), 'tokens': tokens})
+
+    def login_names(self) -> list[tuple[str, str]]:
+        """Every name `match.login` can refer to, as (name, kind) pairs."""
+        names = [(str(n), 'SMTP login') for n in self.logins()]
+        names += [(str(n), 'API login') for n in self.http_logins()]
+        names += [(n, 'API token') for n in self.http_tokens()]
+        return names
 
     # SMTP logins
     def logins(self) -> dict[str, typ.Any]:
@@ -628,7 +655,10 @@ def _check_with_mailrise(data: dict[str, typ.Any], result: ValidationResult) -> 
     collector = _Collector()
     logger.addHandler(collector)
     try:
-        load_config(logger, typ.cast(typ.Any, io.StringIO(yaml.safe_dump(data))))
+        load_config(
+            logger,
+            typ.cast(typ.Any, io.StringIO(yaml.safe_dump(data, sort_keys=False))),
+        )
     except SystemExit:
         pass
     except Exception as exc:  # pylint: disable=broad-except
@@ -641,6 +671,80 @@ def _check_with_mailrise(data: dict[str, typ.Any], result: ValidationResult) -> 
             result.errors.append(message)
         else:
             result.warnings.append(message)
+
+
+class RouteResult(typ.NamedTuple):
+    """What Mailrise would do with a test message (see `explain_route`).
+
+    Attributes:
+        steps: (recipient key, failed conditions) for every recipient whose
+            address fits, in order; the last has none if it takes the message.
+        error: Why the test could not run, if it couldn't.
+    """
+
+    steps: list[tuple[str, list[str]]]
+    error: str = ''
+
+    @property
+    def chosen(self) -> typ.Optional[str]:
+        """The recipient that would take the message, if any."""
+        if self.steps and not self.steps[-1][1]:
+            return self.steps[-1][0]
+        return None
+
+
+def explain_route(
+    data: dict[str, typ.Any],
+    address: str,
+    source: str,
+    login: str,
+    sender: str,
+    subject: str,
+) -> RouteResult:
+    """Find which recipient would take a message, using Mailrise's own router."""
+    # pylint: disable=import-outside-toplevel
+    from email.message import EmailMessage as StdlibEmailMessage
+
+    from apprise import NotifyFormat
+
+    from mailrise.config import load_config
+    from mailrise.router import EmailMessage
+    from mailrise.simple_router import SimpleRouter
+
+    address = address.strip()
+    if address and '@' not in address:
+        address += '@mailrise.xyz'
+    logger = logging.getLogger('mailrise_web.route_test')
+    logger.propagate = False
+    try:
+        config = load_config(
+            logger,
+            typ.cast(
+                typ.Any,
+                io.StringIO(
+                    yaml.safe_dump(_resolve_placeholders(data), sort_keys=False)
+                ),
+            ),
+        )
+    except (SystemExit, Exception):  # pylint: disable=broad-except
+        return RouteResult([], 'The configuration does not load; fix it first.')
+    router = config.router
+    if not isinstance(router, SimpleRouter):
+        return RouteResult([], 'A custom router is in use; it cannot be tested here.')
+    email = EmailMessage(
+        email_message=StdlibEmailMessage(),
+        subject=subject,
+        from_=sender,
+        to=[address],
+        body='',
+        body_format=NotifyFormat.TEXT,
+        attachments=[],
+    )
+    try:
+        steps = router.explain(address, email, source, login.strip() or None)
+    except ValueError:
+        return RouteResult([], f'"{address}" is not an address Mailrise can read.')
+    return RouteResult([(s.key, s.unmet) for s in steps])
 
 
 def _check_recipient(recipient: Recipient, result: ValidationResult) -> None:

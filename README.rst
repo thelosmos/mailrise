@@ -34,9 +34,11 @@ This is a maintained fork of `YoRyan/mailrise
 configuration files and adds:
 
 - **A web interface** for editing the whole configuration with forms, served
-  over HTTPS by the Mailrise process itself (still one container). It has a
-  login, a guided form for every Apprise service, test buttons, a YAML editor
-  and automatic backups.
+  over HTTPS by the Mailrise process itself (still one container). It has
+  users with admin, editor and viewer roles, optional single sign-on
+  (OpenID Connect, or a proxy such as Authelia or Authentik), a guided form
+  for every Apprise service, test buttons, a YAML editor and automatic
+  backups.
 - **Configuration hot reload**: saved changes apply without a restart, from
   the web interface or a hand-edited file.
 - **An Apprise API input**: besides email, Mailrise can accept notifications
@@ -182,11 +184,11 @@ Web interface
 -------------
 
 The web interface is off unless you set ``MAILRISE_WEB=1`` (or pass ``--web``).
-It is served by the Mailrise process itself on port 8443 over HTTPS, has a
-login, validates each change with Mailrise and Apprise before saving, and
-Mailrise applies saved changes without a restart. See `docs/web.rst
-<docs/web.rst>`_ for all of its settings, including running it behind a reverse
-proxy.
+It is served by the Mailrise process itself on port 8443 over HTTPS, has users
+with roles and optional single sign-on, validates each change with Mailrise and
+Apprise before saving, and Mailrise applies saved changes without a restart.
+See `docs/web.rst <docs/web.rst>`_ for all of its settings, including running
+it behind a reverse proxy.
 
 With pip
 --------

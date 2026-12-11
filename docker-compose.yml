@@ -7,7 +7,7 @@
 # server starts as soon as a valid configuration has been saved.
 services:
   mailrise:
-    image: thelosmos/mailrise:latest
+    image: ghcr.io/thelosmos/mailrise:latest
     build: .
     container_name: mailrise
     restart: unless-stopped

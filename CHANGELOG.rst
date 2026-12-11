@@ -5,13 +5,26 @@ Changelog
 Unreleased
 ==========
 
+This is the first release of the thelosmos/mailrise fork.
+
+- FIX: Start with Apprise 2.3 and later, which rejected the default asset
+  settings; support Apprise 1.4 through 2.x
+- Require Python 3.10 or later (the code already needed it) and test on 3.10
+  to 3.14 in CI
+- Rebuild the container image on Python 3.14 and publish it to
+  ``ghcr.io/thelosmos/mailrise``
 - Add ``mailrise.match`` rules to choose a configuration by sender and subject
+- Add ``mailrise.match.input`` and ``mailrise.match.login`` to route by input
+  (SMTP or the Apprise API) and by the login or API token used; API tokens
+  can be named (``http.auth.tokens`` as a mapping)
 - Run flake8 and mypy in CI
 - Add a configuration web interface (``mailrise --web``) and reload the
   configuration file when it changes
 - Add an Apprise-API-compatible HTTP input (``http:``) and ``smtp.enabled``
 - Web interface: Inputs page for SMTP and the Apprise API, API logins and
   tokens, and a guided form for every Apprise service
+- Web interface: "Arrives through" and "Login is" conditions on recipients,
+  named API tokens, and a tester that shows which recipient gets a message
 
 Version 1.4.0
 =============

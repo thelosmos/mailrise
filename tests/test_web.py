@@ -507,3 +507,11 @@ def test_named_tokens_from_list() -> None:
     doc = MailriseFile.from_text('http:\n  auth:\n    tokens: [a, b]\n')
     assert doc.http_tokens() == {'token1': 'a', 'token2': 'b'}
     assert ('token2', 'API token') in doc.login_names()
+
+
+def test_build_url_with_list_token_for_a_part() -> None:
+    """ntfy://{topic} is filled through the targets list, without a host."""
+    from mailrise_web import catalog
+
+    url = catalog.build_url('ntfy', {'targets': ['home-alerts']}, {})
+    assert 'home-alerts' in url

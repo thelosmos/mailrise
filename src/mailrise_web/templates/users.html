@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="muted"><strong>Admins</strong> do everything, including this page and the sign-in settings. <strong>Editors</strong> change recipients, inputs, logins and the YAML, restore backups and send tests. <strong>Viewers</strong> see recipients and settings without passwords or tokens, and change nothing.</p>
+<table class="card users">
+  <thead><tr><th>User</th><th>Signs in with</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead>
+  <tbody>
+  {% for u in users %}
+  <tr>
+    <td><strong>{{ u.name }}</strong>{% if u.name == me.name %} <span class="badge">you</span>{% endif %}{% if u.disabled %} <span class="badge off">disabled</span>{% endif %}{% if u.email %}<br><span class="muted">{{ u.email }}</span>{% endif %}</td>
+    <td>{{ sources.get(u.source, u.source) }}</td>
+    <td>
+      <form method="post" action="/users">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="role"><input type="hidden" name="name" value="{{ u.name }}">
+        <select name="role" aria-label="Role of {{ u.name }}">{% for r in roles %}<option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ role_labels[r] }}</option>{% endfor %}</select>
+        <button class="small">Set</button>
+      </form>
+      {% if u.role_from == 'groups' %}<br><span class="muted">from groups, updated at each sign-in</span>{% endif %}
+    </td>
+    <td class="nowrap">{% if u.last_login %}<span class="muted">{{ u.last_login|when }}</span>{% else %}<span class="muted">never</span>{% endif %}</td>
+    <td>
+      {% if u.has_password %}
+      <form method="post" action="/users">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="password"><input type="hidden" name="name" value="{{ u.name }}">
+        <input name="password" type="password" minlength="10" autocomplete="new-password" placeholder="New password" aria-label="New password for {{ u.name }}" required>
+        <button class="small">Reset</button>
+      </form>
+      {% endif %}
+      {% if u.name != me.name %}
+      <form method="post" action="/users">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ u.name }}">
+        <button class="small" name="action" value="{{ 'enable' if u.disabled else 'disable' }}">{{ 'Enable' if u.disabled else 'Disable' }}</button>
+      </form>
+      <form method="post" action="/users" data-confirm="Delete the user {{ u.name }}?">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{ u.name }}">
+        <button class="small danger">Delete</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<section class="card">
+  <h2>Add a user</h2>
+  <form method="post" action="/users">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="add">
+    <div class="grid">
+      <label>User name <input name="name" required autocomplete="off"></label>
+      <label>Role <select name="role">{% for r in roles %}<option value="{{ r }}" {% if r == 'viewer' %}selected{% endif %}>{{ role_labels[r] }}</option>{% endfor %}</select></label>
+      <label>Signs in with
+        <select name="source">
+          <option value="local">Password</option>
+          <option value="oidc">Single sign-on (OpenID Connect)</option>
+          <option value="header">Proxy header</option>
+        </select>
+      </label>
+      <label>Password <input name="password" type="password" minlength="10" autocomplete="new-password"></label>
+      <label>Confirm password <input name="confirm" type="password" minlength="10" autocomplete="new-password"></label>
+    </div>
+    <p class="muted">Leave the passwords empty for single sign-on users. Adding one ahead of time gives them a role even when none of their groups is mapped to a role. Users whose groups map to a role are added at their first sign-in{% if not sso %}, once single sign-on is set up on the <a href="/signin">Sign-in</a> page{% endif %}.</p>
+    <button class="primary">Add user</button>
+  </form>
+</section>
+{% endblock %}

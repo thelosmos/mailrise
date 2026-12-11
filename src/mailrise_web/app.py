@@ -6,6 +6,7 @@ configuration, a raw YAML editor, backups and test sends.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import os
@@ -28,11 +29,33 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from mailrise.simple_router import INPUTS
 from mailrise_web import catalog
-from mailrise_web.auth import AdminStore, Throttle, check_password, secret_key
+from mailrise_web.auth import (
+    ROLE_LABELS,
+    ROLES,
+    SOURCES,
+    Throttle,
+    User,
+    UserStore,
+    check_password,
+    role_at_least,
+    secret_key,
+)
+from mailrise_web.authconfig import (
+    OPTIONS,
+    TRUE,
+    AuthConfig,
+    check as check_auth,
+    ip_in,
+    map_role,
+    parse_networks,
+    split_groups,
+)
 from mailrise_web.configfile import (
     BODY_FORMATS,
     TEMPLATE_VARS,
@@ -52,12 +75,14 @@ from mailrise_web.configfile import (
     to_field,
     validate_text,
 )
+from mailrise_web.oidc import OidcClient, OidcError, claim_groups, pkce_pair
 from mailrise_web.settings import Settings
 
 _logger = logging.getLogger(__name__)
 
 THEMES = ('auto', 'light', 'dark')
 THEME_COOKIE = 'mailrise_theme'
+OIDC_COOKIE = 'mailrise_oidc'
 
 
 def _theme(request: Request) -> str:
@@ -83,6 +108,39 @@ class CsrfFailed(Exception):
     """Raised when a form post has no valid CSRF token."""
 
 
+class Forbidden(Exception):
+    """Raised when the signed-in user's role does not allow a page."""
+
+
+class NoAccess(Exception):
+    """Raised when single sign-on vouched for a user who has no access."""
+
+
+class PeerMiddleware:
+    """Remembers the address of the direct peer before the proxy headers
+    middleware replaces it with the forwarded client address, so trusted
+    header sign-in can check which proxy a request came from."""
+
+    def __init__(self, app: typ.Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: typ.Any, receive: typ.Any, send: typ.Any) -> None:
+        if scope['type'] in ('http', 'websocket'):
+            client = scope.get('client')
+            scope.setdefault('state', {})['peer'] = client[0] if client else ''
+        await self.app(scope, receive, send)
+
+
+def mask_url(url: typ.Any) -> str:
+    """Show only the service of an Apprise URL, for viewers: tokens are often
+    in the path, not only in the user and password part."""
+    if isinstance(url, EnvVar):
+        return f'!env_var {url.name}'
+    text = str(url)
+    scheme, sep, _rest = text.partition('://')
+    return f'{scheme}://…' if sep else '…'
+
+
 def create_app(
     settings: typ.Optional[Settings] = None,
     on_saved: typ.Optional[typ.Callable[[], typ.Any]] = None,
@@ -91,27 +149,52 @@ def create_app(
     written, so a Mailrise running in the same process can reload it."""
     settings = settings or Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    admins = AdminStore(settings.data_dir)
+    users = UserStore(settings.data_dir)
+    authcfg = AuthConfig(settings.data_dir)
+    oidc = OidcClient()
     store = ConfigStore(
         settings.config_path, settings.data_dir / 'backups', keep=settings.backups
     )
     throttle = Throttle()
     templates = Jinja2Templates(directory=str(_HERE / 'templates'))
+    templates.env.filters['when'] = lambda ts: time.strftime(
+        '%Y-%m-%d %H:%M UTC', time.gmtime(int(ts))
+    )
 
-    if not admins.configured():
-        if settings.admin_password:
-            admins.set(settings.admin_user, settings.admin_password)
+    for problem in authcfg.env_errors():
+        _logger.error('Sign-in settings: %s', problem)
+    reset = os.environ.get('MAILRISE_WEB_ADMIN_RESET', '').strip().lower() in TRUE
+    if settings.admin_password and (reset or not users.configured()):
+        users.reset_admin(settings.admin_user, settings.admin_password)
+        if reset:
+            _logger.warning(
+                'Reset the password of admin "%s" from the environment. Remove '
+                'MAILRISE_WEB_ADMIN_RESET so it is not reset at every start.',
+                settings.admin_user,
+            )
+        else:
             _logger.info(
                 'Created admin account "%s" from the environment', settings.admin_user
+            )
+    elif not users.configured():
+        if authcfg.get('oidc_enabled') or authcfg.get('header_enabled'):
+            _logger.warning(
+                'No users yet. Sign in with single sign-on as a member of an '
+                'admin group, or create a password admin with this setup '
+                'token: %s',
+                users.setup_token(),
             )
         else:
             _logger.warning(
                 'No admin account yet. Open the web interface and use this '
                 'setup token to create one: %s',
-                admins.setup_token(),
+                users.setup_token(),
             )
 
     app = FastAPI(title='Mailrise', docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.oidc = oidc
+    app.state.users = users
+    app.state.authcfg = authcfg
     app.mount('/static', StaticFiles(directory=str(_HERE / 'static')), name='static')
     app.add_middleware(
         SessionMiddleware,
@@ -121,6 +204,17 @@ def create_app(
         same_site='strict',
         https_only=settings.secure_cookies,
     )
+    # uvicorn runs without its own proxy header handling (see server.py), so
+    # the direct peer can be remembered first.
+    app.add_middleware(
+        ProxyHeadersMiddleware,
+        trusted_hosts=settings.forwarded_allow_ips or '127.0.0.1',
+    )
+    app.add_middleware(PeerMiddleware)
+    oidc_state = URLSafeTimedSerializer(
+        secret_key(settings.data_dir), salt='mailrise-oidc'
+    )
+    untrusted_warned: set[str] = set()
 
     @app.middleware('http')
     async def security_headers(request: Request, call_next):
@@ -141,8 +235,22 @@ def create_app(
     async def _login_required(request: Request, _exc: LoginRequired):
         if request.url.path.startswith('/api/'):
             return JSONResponse({'error': 'login required'}, status_code=401)
-        target = '/setup' if not admins.configured() else '/login'
-        return RedirectResponse(target, status_code=303)
+        return RedirectResponse(
+            '/setup' if needs_setup() else '/login', status_code=303
+        )
+
+    @app.exception_handler(Forbidden)
+    async def _forbidden(request: Request, _exc: Forbidden):
+        if request.url.path.startswith('/api/'):
+            return JSONResponse({'error': 'not allowed'}, status_code=403)
+        return render(request, 'forbidden.html', status_code=403)
+
+    @app.exception_handler(NoAccess)
+    async def _no_access(request: Request, exc: NoAccess):
+        request.session.clear()
+        return render(
+            request, 'no_access.html', message=str(exc), status_code=403
+        )
 
     @app.exception_handler(CsrfFailed)
     async def _csrf_failed(_request: Request, _exc: CsrfFailed):
@@ -154,15 +262,86 @@ def create_app(
 
     # ---- helpers ----
 
-    def user(request: Request) -> str:
+    def needs_setup() -> bool:
+        """True while there is no user and no single sign-on to create one."""
+        return not users.configured() and not (
+            authcfg.get('oidc_enabled') or authcfg.get('header_enabled')
+        )
+
+    def start_session(request: Request, user_: User, how: str) -> None:
+        request.session.clear()
+        request.session.update(
+            {'user': user_.name, 'auth': how, 'since': int(time.time()) + 1}
+        )
+
+    def header_user(request: Request) -> typ.Optional[User]:
+        """The user a trusted proxy names in its headers, signing them in."""
+        values = authcfg.values()
+        if not values['header_enabled']:
+            return None
+        name = request.headers.get(str(values['header_user']), '').strip()
+        if not name:
+            return None
+        peer = str(request.scope.get('state', {}).get('peer', ''))
+        try:
+            proxies = parse_networks(str(values['header_proxies']))
+        except ValueError:
+            proxies = []
+        if not ip_in(peer, proxies):
+            if peer not in untrusted_warned and len(untrusted_warned) < 1000:
+                untrusted_warned.add(peer)
+                _logger.warning(
+                    'Ignored the %s header from %s, which is not a trusted '
+                    'proxy (MAILRISE_WEB_HEADER_TRUSTED_PROXIES)',
+                    values['header_user'],
+                    peer,
+                )
+            return None
+        groups = split_groups(request.headers.get(str(values['header_groups']), ''))
+        role = map_role(groups, values)
+        email = request.headers.get(str(values['header_email']), '').strip()
         session = request.session
-        name = session.get('user')
-        if not name or not admins.configured():
-            raise LoginRequired()
-        if session.get('since', 0) < admins.changed_at():
-            session.clear()
-            raise LoginRequired()
-        return str(name)
+        known = users.get(name)
+        current = (
+            known is not None
+            and session.get('user') == name
+            and session.get('auth') == 'header'
+            and session.get('since', 0) >= known.changed
+            and not known.disabled
+            and (role == known.role if role else known.role_from == 'manual')
+        )
+        if current:
+            return known
+        try:
+            signed = users.external_login(name, 'header', role, email)
+        except (PermissionError, ValueError) as exc:
+            raise NoAccess(str(exc)) from exc
+        _logger.info('Signed in "%s" (%s) through proxy headers', name, signed.role)
+        start_session(request, signed, 'header')
+        return signed
+
+    def need(request: Request, role: str = 'viewer') -> User:
+        """The signed-in user, who must have at least `role`."""
+        found = header_user(request)
+        if found is None:
+            session = request.session
+            name = session.get('user')
+            if not name:
+                raise LoginRequired()
+            found = users.get(str(name))
+            if (
+                found is None
+                or found.disabled
+                or session.get('since', 0) < found.changed
+                or session.get('auth') == 'header'
+            ):
+                # A proxy session ends when the proxy stops sending headers.
+                session.clear()
+                raise LoginRequired()
+        request.state.user = found
+        if not role_at_least(found.role, role):
+            raise Forbidden()
+        return found
 
     def csrf_token(request: Request) -> str:
         token = request.session.get('csrf')
@@ -193,11 +372,15 @@ def create_app(
     def render(
         request: Request, name: str, status_code: int = 200, **context: typ.Any
     ) -> HTMLResponse:
+        current = getattr(request.state, 'user', None)
         context.update(
             {
                 'csrf': csrf_token(request),
                 'flashes': request.session.pop('flash', []),
                 'user': request.session.get('user'),
+                'role': getattr(current, 'role', ''),
+                'can_edit': role_at_least(getattr(current, 'role', ''), 'editor'),
+                'is_admin': role_at_least(getattr(current, 'role', ''), 'admin'),
                 'path': request.url.path,
                 'request_host': request.url.hostname or 'mailrise',
                 'theme': _theme(request),
@@ -262,13 +445,13 @@ def create_app(
 
     @app.get('/setup')
     async def setup_page(request: Request):
-        if admins.configured():
+        if users.configured():
             return redirect('/login')
         return render(request, 'setup.html', username='admin', errors=[])
 
     @app.post('/setup')
     async def setup_submit(request: Request):
-        if admins.configured():
+        if users.configured():
             return redirect('/login')
         data = await form(request)
         errors = []
@@ -277,7 +460,7 @@ def create_app(
         if throttle.locked_for(client_ip(request)):
             errors.append('Too many attempts. Wait a few minutes and try again.')
         elif not secrets.compare_digest(
-            str(data.get('token', '')).strip(), admins.setup_token()
+            str(data.get('token', '')).strip(), users.setup_token()
         ):
             throttle.failure(client_ip(request))
             errors.append(
@@ -288,54 +471,195 @@ def create_app(
             errors.append('The passwords do not match.')
         else:
             try:
-                admins.set(username, password)
+                created = await asyncio.to_thread(
+                    users.add_local, username, password, 'admin'
+                )
             except ValueError as exc:
                 errors.append(str(exc))
         if errors:
             return render(
                 request, 'setup.html', username=username, errors=errors, status_code=400
             )
-        request.session.clear()
-        request.session.update({'user': username, 'since': int(time.time()) + 1})
+        start_session(request, created, 'local')
         flash(request, 'Admin account created.')
         return redirect('/')
 
+    def login_response(
+        request: Request,
+        username: str = '',
+        error: typ.Optional[str] = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        values = authcfg.values()
+        return render(
+            request,
+            'login.html',
+            username=username,
+            error=error,
+            local_login=values['local_login'],
+            oidc_enabled=values['oidc_enabled'],
+            oidc_name=values['oidc_name'],
+            header_enabled=values['header_enabled'],
+            no_users=not users.configured(),
+            status_code=status_code,
+        )
+
     @app.get('/login')
     async def login_page(request: Request):
-        if not admins.configured():
+        if needs_setup():
             return redirect('/setup')
-        return render(request, 'login.html', error=None, username='')
+        try:
+            if header_user(request) is not None:
+                return redirect('/')
+        except NoAccess:
+            pass
+        return login_response(request)
 
     @app.post('/login')
     async def login_submit(request: Request):
         data = await form(request)
         username = str(data.get('username', '')).strip()
         password = str(data.get('password', ''))
+        if not authcfg.get('local_login'):
+            return login_response(
+                request,
+                username,
+                'Password sign-in is turned off. Use single sign-on.',
+                403,
+            )
         client = client_ip(request)
         wait = throttle.locked_for(client)
         if wait:
-            return render(
+            return login_response(
                 request,
-                'login.html',
-                username=username,
-                status_code=429,
-                error=f'Too many failed logins. Try again in {int(wait) + 1} s.',
+                username,
+                f'Too many failed logins. Try again in {int(wait) + 1} s.',
+                429,
             )
-        ok = await asyncio.to_thread(admins.verify, username, password)
-        if not ok:
+        found = await asyncio.to_thread(users.verify, username, password)
+        if found is None:
             throttle.failure(client)
             _logger.warning('Failed login for "%s" from %s', username, client)
-            return render(
-                request,
-                'login.html',
-                username=username,
-                status_code=401,
-                error='Wrong user name or password.',
+            return login_response(
+                request, username, 'Wrong user name or password.', 401
             )
         throttle.success(client)
-        request.session.clear()
-        request.session.update({'user': username, 'since': int(time.time()) + 1})
+        await asyncio.to_thread(users.signed_in, found.name)
+        start_session(request, found, 'local')
         return redirect('/')
+
+    # ---- OpenID Connect ----
+
+    def oidc_redirect_uri(request: Request) -> str:
+        configured = str(authcfg.get('oidc_redirect_url'))
+        if configured:
+            return configured
+        return f'{request.url.scheme}://{request.url.netloc}/auth/oidc/callback'
+
+    @app.get('/auth/oidc/login')
+    async def oidc_login(request: Request):
+        values = authcfg.values()
+        if not values['oidc_enabled']:
+            return redirect('/login')
+        state = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(24)
+        verifier, challenge = pkce_pair()
+        redirect_uri = oidc_redirect_uri(request)
+        try:
+            target = await oidc.authorize_url(
+                values, redirect_uri, state, nonce, challenge
+            )
+        except OidcError as exc:
+            _logger.warning('OpenID Connect sign-in could not start: %s', exc)
+            return login_response(request, error=str(exc), status_code=502)
+        response = RedirectResponse(target, status_code=303)
+        response.set_cookie(
+            OIDC_COOKIE,
+            oidc_state.dumps(
+                {'state': state, 'nonce': nonce, 'verifier': verifier,
+                 'redirect': redirect_uri}
+            ),
+            max_age=600,
+            path='/auth/oidc',
+            httponly=True,
+            samesite='lax',
+            secure=settings.secure_cookies,
+        )
+        return response
+
+    @app.get('/auth/oidc/callback')
+    async def oidc_callback(request: Request):
+        values = authcfg.values()
+        query = request.query_params
+        try:
+            saved = oidc_state.loads(
+                request.cookies.get(OIDC_COOKIE, ''), max_age=600
+            )
+        except BadSignature:
+            saved = None
+        error: typ.Optional[str] = None
+        if not values['oidc_enabled']:
+            error = 'Single sign-on is turned off.'
+        elif query.get('error'):
+            error = (
+                'The identity provider did not sign you in: '
+                + str(query.get('error_description') or query.get('error'))
+            )
+        elif not isinstance(saved, dict) or not secrets.compare_digest(
+            str(query.get('state', '')), str(saved.get('state', ''))
+        ):
+            error = 'The sign-in expired or was started elsewhere. Try again.'
+        if error is None and isinstance(saved, dict):
+            try:
+                claims = await oidc.finish(
+                    values,
+                    str(saved['redirect']),
+                    str(query.get('code', '')),
+                    str(saved['verifier']),
+                    str(saved['nonce']),
+                )
+                name = str(
+                    claims.get(str(values['oidc_username_claim']))
+                    or claims.get('email')
+                    or ''
+                ).strip()
+                if not name:
+                    raise OidcError(
+                        'The identity provider sent no '
+                        f'"{values["oidc_username_claim"]}" claim.'
+                    )
+                groups = claim_groups(claims, str(values['oidc_groups_claim']))
+                role = map_role(groups, values)
+                email = claims.get('email')
+                signed = await asyncio.to_thread(
+                    users.external_login,
+                    name,
+                    'oidc',
+                    role,
+                    email if isinstance(email, str) else '',
+                )
+            except OidcError as exc:
+                _logger.warning('OpenID Connect sign-in failed: %s', exc)
+                error = str(exc)
+            except (PermissionError, ValueError) as exc:
+                _logger.warning('OpenID Connect sign-in refused: %s', exc)
+                response = render(
+                    request, 'no_access.html', message=str(exc), status_code=403
+                )
+                response.delete_cookie(OIDC_COOKIE, path='/auth/oidc')
+                return response
+        if error is not None:
+            response = login_response(request, error=error, status_code=400)
+            response.delete_cookie(OIDC_COOKIE, path='/auth/oidc')
+            return response
+        _logger.info('Signed in "%s" (%s) through OpenID Connect', name, signed.role)
+        start_session(request, signed, 'oidc')
+        # The session cookie is SameSite=Strict, so it is not sent on a
+        # redirect that started at the identity provider. A page that moves
+        # on by itself makes the next request a same-site one.
+        response = render(request, 'continue.html', target='/')
+        response.delete_cookie(OIDC_COOKIE, path='/auth/oidc')
+        return response
 
     @app.post('/theme')
     async def set_theme(request: Request):
@@ -368,43 +692,184 @@ def create_app(
     @app.post('/logout')
     async def logout(request: Request):
         await form(request)
+        how = request.session.get('auth')
         request.session.clear()
+        logout_url = str(authcfg.get('header_logout_url'))
+        if how == 'header' and logout_url.startswith(('https://', 'http://')):
+            return redirect(logout_url)
+        if how == 'header':
+            return render(request, 'signed_out.html')
         return redirect('/login')
 
     @app.get('/account')
     async def account_page(request: Request):
-        user(request)
-        return render(request, 'account.html', errors=[])
+        me = need(request, 'viewer')
+        return render(
+            request, 'account.html', errors=[], me=me, sources=SOURCES,
+            role_labels=ROLE_LABELS,
+        )
 
     @app.post('/account')
     async def account_submit(request: Request):
-        name = user(request)
+        me = need(request, 'viewer')
         data = await form(request)
         errors = []
-        if not await asyncio.to_thread(
-            admins.verify, name, str(data.get('current', ''))
-        ):
+        if not me.has_password:
+            errors.append('You sign in through single sign-on, without a password.')
+        elif await asyncio.to_thread(
+            users.verify, me.name, str(data.get('current', ''))
+        ) is None:
             errors.append('The current password is wrong.')
         elif str(data.get('password', '')) != str(data.get('confirm', '')):
             errors.append('The new passwords do not match.')
         else:
             try:
                 check_password(str(data.get('password', '')))
-                await asyncio.to_thread(admins.set, name, str(data.get('password')))
+                me = await asyncio.to_thread(
+                    users.update, me.name, password=str(data.get('password'))
+                )
             except ValueError as exc:
                 errors.append(str(exc))
         if errors:
-            return render(request, 'account.html', errors=errors, status_code=400)
-        request.session.clear()
-        request.session.update({'user': name, 'since': int(time.time()) + 1})
+            return render(
+                request, 'account.html', errors=errors, me=me, sources=SOURCES,
+                role_labels=ROLE_LABELS, status_code=400,
+            )
+        start_session(request, me, 'local')
         flash(request, 'Password changed. Other sessions were signed out.')
         return redirect('/')
+
+    # ---- users (admins only) ----
+
+    def users_response(
+        request: Request, errors: list[str], status_code: int = 200
+    ) -> HTMLResponse:
+        return render(
+            request,
+            'users.html',
+            users=users.all(),
+            roles=ROLES,
+            role_labels=ROLE_LABELS,
+            sources=SOURCES,
+            me=request.state.user,
+            sso=authcfg.get('oidc_enabled') or authcfg.get('header_enabled'),
+            errors=errors,
+            status_code=status_code,
+        )
+
+    @app.get('/users')
+    async def users_page(request: Request):
+        need(request, 'admin')
+        return users_response(request, [])
+
+    @app.post('/users')
+    async def users_submit(request: Request):
+        me = need(request, 'admin')
+        data = await form(request)
+        action = str(data.get('action', ''))
+        name = str(data.get('name', '')).strip()
+        role = str(data.get('role', ''))
+        message = ''
+        try:
+            if action == 'add':
+                source = str(data.get('source', 'local'))
+                if source == 'local':
+                    password = str(data.get('password', ''))
+                    if password != str(data.get('confirm', '')):
+                        raise ValueError('The passwords do not match.')
+                    await asyncio.to_thread(users.add_local, name, password, role)
+                else:
+                    users.add_external(name, role, source)
+                message = f'Added {ROLE_LABELS.get(role, role).lower()} "{name}".'
+            elif action == 'role':
+                users.update(name, role=role)
+                message = f'"{name}" is now {ROLE_LABELS.get(role, role).lower()}.'
+            elif action in ('disable', 'enable'):
+                if name == me.name:
+                    raise ValueError('You cannot disable your own account.')
+                users.update(name, disabled=action == 'disable')
+                message = f'{action.capitalize()}d "{name}".'
+            elif action == 'password':
+                password = str(data.get('password', ''))
+                await asyncio.to_thread(users.update, name, password=password)
+                message = f'Set a new password for "{name}". Their sessions ended.'
+            elif action == 'delete':
+                if name == me.name:
+                    raise ValueError('You cannot delete your own account.')
+                users.delete(name)
+                message = f'Deleted "{name}".'
+            else:
+                raise ValueError('Unknown action.')
+        except ValueError as exc:
+            return users_response(request, [str(exc)], status_code=400)
+        _logger.info('User admin by "%s": %s', me.name, message)
+        flash(request, message)
+        return redirect('/users')
+
+    # ---- sign-in settings (admins only) ----
+
+    def signin_response(
+        request: Request,
+        errors: list[str],
+        values: typ.Optional[dict[str, typ.Any]] = None,
+        status_code: int = 200,
+    ) -> HTMLResponse:
+        current = authcfg.values()
+        shown = dict(current)
+        if values:
+            shown.update(values)
+        shown['oidc_client_secret'] = ''
+        return render(
+            request,
+            'signin.html',
+            opts={o.key: o for o in OPTIONS},
+            values=shown,
+            secret_set=bool(current['oidc_client_secret']),
+            overridden={o.key for o in OPTIONS if authcfg.overridden(o.key)},
+            overrides=authcfg.overrides(),
+            env_errors=authcfg.env_errors(),
+            problems=[] if errors else check_auth(current),
+            roles=ROLES,
+            role_labels=ROLE_LABELS,
+            callback=oidc_redirect_uri(request),
+            peer=str(request.scope.get('state', {}).get('peer', '')),
+            errors=errors,
+            status_code=status_code,
+        )
+
+    @app.get('/signin')
+    async def signin_page(request: Request):
+        need(request, 'admin')
+        return signin_response(request, [])
+
+    @app.post('/signin')
+    async def signin_submit(request: Request):
+        me = need(request, 'admin')
+        data = await form(request)
+        if data.get('action') == 'check':
+            issuer = str(authcfg.get('oidc_issuer'))
+            try:
+                meta = await oidc.metadata(issuer)
+                flash(request, f'Found the provider {meta["issuer"]}.')
+            except OidcError as exc:
+                flash(request, str(exc), 'error')
+            return redirect('/signin')
+        errors = authcfg.save(data)
+        if errors:
+            submitted: dict[str, typ.Any] = {k: data.get(k, '') for k in data.keys()}
+            for option in OPTIONS:
+                if option.kind == 'bool' and not authcfg.overridden(option.key):
+                    submitted[option.key] = str(data.get(option.key, '')) in TRUE
+            return signin_response(request, errors, submitted, status_code=400)
+        _logger.info('Sign-in settings changed by "%s"', me.name)
+        flash(request, 'Sign-in settings saved.')
+        return redirect('/signin')
 
     # ---- dashboard ----
 
     @app.get('/')
     async def dashboard(request: Request):
-        user(request)
+        need(request, 'viewer')
         text = store.read_text()
         result = validate_text(text) if text else None
         doc = None
@@ -433,7 +898,7 @@ def create_app(
 
     @app.get('/server')
     async def server_page(request: Request):
-        user(request)
+        need(request, 'viewer')
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
@@ -443,7 +908,7 @@ def create_app(
 
     @app.post('/server')
     async def server_submit(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -492,7 +957,7 @@ def create_app(
 
     @app.get('/logins')
     async def logins_page(request: Request):
-        user(request)
+        need(request, 'editor')
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
@@ -500,7 +965,7 @@ def create_app(
 
     @app.post('/logins')
     async def logins_submit(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -569,7 +1034,7 @@ def create_app(
 
     @app.get('/recipients')
     async def recipients_page(request: Request):
-        user(request)
+        me = need(request, 'viewer')
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
@@ -588,7 +1053,7 @@ def create_app(
             request,
             'recipients.html',
             recipients=doc.recipients(),
-            redact=redact,
+            redact=redact if role_at_least(me.role, 'editor') else mask_url,
             test=test,
             route=route,
             login_names=doc.login_names(),
@@ -601,7 +1066,19 @@ def create_app(
         original: str,
         errors: list[str],
         status_code: int = 200,
+        readonly: bool = False,
     ) -> HTMLResponse:
+        extra_yaml = dump_yaml(recipient.extra) if recipient.extra else ''
+        if readonly:
+            # Viewers see which services are used, never tokens or passwords.
+            recipient = dataclasses.replace(
+                recipient,
+                urls=[
+                    dataclasses.replace(u, url=mask_url(u.url), options={})
+                    for u in recipient.urls
+                ],
+            )
+            extra_yaml = '(hidden)' if extra_yaml else ''
         try:
             login_names = store.load().login_names()
         except Exception:  # pylint: disable=broad-except
@@ -615,7 +1092,8 @@ def create_app(
             errors=errors,
             body_formats=BODY_FORMATS,
             template_vars=TEMPLATE_VARS,
-            extra_yaml=dump_yaml(recipient.extra) if recipient.extra else '',
+            extra_yaml=extra_yaml,
+            readonly=readonly,
             to_field=to_field,
             json=json,
             status_code=status_code,
@@ -623,12 +1101,12 @@ def create_app(
 
     @app.get('/recipients/new')
     async def recipient_new(request: Request):
-        user(request)
+        need(request, 'editor')
         return recipient_form(request, Recipient(key='', urls=[]), '', [])
 
     @app.get('/recipients/edit')
     async def recipient_edit(request: Request, key: str):
-        user(request)
+        me = need(request, 'viewer')
         doc = load_doc(request)
         if doc is None:
             return redirect('/yaml')
@@ -636,11 +1114,13 @@ def create_app(
         if match is None:
             flash(request, f'There is no recipient "{key}".', 'error')
             return redirect('/recipients')
-        return recipient_form(request, match, key, [])
+        return recipient_form(
+            request, match, key, [], readonly=not role_at_least(me.role, 'editor')
+        )
 
     @app.post('/recipients/save')
     async def recipient_save(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -725,7 +1205,7 @@ def create_app(
 
     @app.post('/recipients/delete')
     async def recipient_delete(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -742,7 +1222,7 @@ def create_app(
 
     @app.post('/recipients/move')
     async def recipient_move(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -764,7 +1244,7 @@ def create_app(
 
     @app.post('/recipients/test')
     async def recipient_test(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:
@@ -782,13 +1262,13 @@ def create_app(
 
     @app.get('/api/services')
     async def api_services(request: Request):
-        user(request)
+        need(request, 'editor')
         return JSONResponse(
             {'apprise': catalog.apprise_version(), 'services': catalog.services()}
         )
 
     def api_guard(request: Request) -> typ.Optional[JSONResponse]:
-        user(request)
+        need(request, 'editor')
         check_origin(request)
         if not secrets.compare_digest(
             request.headers.get('x-csrf-token', ''), request.session.get('csrf', '')
@@ -853,7 +1333,7 @@ def create_app(
 
     @app.get('/yaml')
     async def yaml_page(request: Request):
-        user(request)
+        need(request, 'editor')
         text = store.read_text()
         return render(
             request,
@@ -864,7 +1344,7 @@ def create_app(
 
     @app.post('/yaml')
     async def yaml_submit(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         text = str(data.get('text', '')).replace('\r\n', '\n')
         if data.get('action') == 'save':
@@ -886,7 +1366,7 @@ def create_app(
 
     @app.get('/download')
     async def download(request: Request):
-        user(request)
+        need(request, 'editor')
         return Response(
             store.read_text(),
             media_type='application/yaml',
@@ -897,14 +1377,14 @@ def create_app(
 
     @app.get('/backups')
     async def backups_page(request: Request):
-        user(request)
+        need(request, 'editor')
         return render(
             request, 'backups.html', backups=store.backups(), view=None, text=''
         )
 
     @app.get('/backups/view')
     async def backup_view(request: Request, name: str):
-        user(request)
+        need(request, 'editor')
         path = store.backup(name)
         if path is None:
             return redirect('/backups')
@@ -918,7 +1398,7 @@ def create_app(
 
     @app.post('/backups/restore')
     async def backup_restore(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         path = store.backup(str(data.get('name', '')))
         if path is None:
@@ -938,7 +1418,7 @@ def create_app(
 
     @app.post('/test-email')
     async def test_email(request: Request):
-        user(request)
+        need(request, 'editor')
         data = await form(request)
         doc = load_doc(request)
         if doc is None:

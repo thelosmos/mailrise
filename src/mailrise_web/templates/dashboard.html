@@ -11,7 +11,7 @@
     <h2>Recipients</h2>
     <p class="big">{{ recipients|length }}</p>
     <ul class="plain">{% for r in recipients[:8] %}<li><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a> <span class="muted">{{ r.urls|length }} URL{{ '' if r.urls|length == 1 else 's' }}</span></li>{% endfor %}</ul>
-    <a class="button" href="/recipients/new">Add a recipient</a>
+    {% if can_edit %}<a class="button" href="/recipients/new">Add a recipient</a>{% endif %}
   </section>
   <section class="card">
     <h2>Inputs</h2>
@@ -32,9 +32,10 @@
       <dt>Backups</dt><dd>{{ backups }}</dd>
       <dt>Apprise</dt><dd>{{ apprise_version }}</dd>
     </dl>
-    <a class="button" href="/download">Download YAML</a>
+    {% if can_edit %}<a class="button" href="/download">Download YAML</a>{% endif %}
   </section>
 </div>
+{% if can_edit %}
 <section class="card">
   <h2>Send a test email through Mailrise</h2>
   <p class="muted">Sends a real email to the SMTP server, the way your devices would, to check the whole path.</p>
@@ -44,4 +45,5 @@
     <button>Send test email</button>
   </form>
 </section>
+{% endif %}
 {% endblock %}

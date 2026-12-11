@@ -29,7 +29,8 @@
   });
 
   const rows = document.getElementById('url-rows');
-  if (!rows) return;
+  // Viewers get a disabled form: no URL checks or builder for them.
+  if (!rows || rows.closest('fieldset[disabled]')) return;
 
   // ---- URL rows ----
   async function checkUrl(input) {

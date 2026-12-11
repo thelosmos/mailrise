@@ -23,13 +23,20 @@ services:
       # Optional: use your own certificate instead of a self-signed one.
       # MAILRISE_WEB_CERTFILE: /certs/fullchain.pem
       # MAILRISE_WEB_KEYFILE: /certs/privkey.pem
+      # Optional: single sign-on (also settable on the Sign-in page).
+      # MAILRISE_WEB_OIDC: "on"
+      # MAILRISE_WEB_OIDC_NAME: Authentik
+      # MAILRISE_WEB_OIDC_ISSUER: https://auth.example.com/application/o/mailrise/
+      # MAILRISE_WEB_OIDC_CLIENT_ID: mailrise
+      # MAILRISE_WEB_OIDC_CLIENT_SECRET: from-your-provider
+      # MAILRISE_WEB_ADMIN_GROUPS: mailrise-admins
     ports:
       - "8025:8025"   # SMTP
       - "8443:8443"   # web interface (HTTPS)
       - "8000:8000"   # Apprise API input, if turned on under Inputs
     volumes:
       - config:/config   # mailrise.conf, written by the web interface
-      - data:/data       # admin login, session key, certificate, backups
+      - data:/data       # users, sign-in settings, session key, certificate, backups
       # - ./certs:/certs:ro
 
 volumes:

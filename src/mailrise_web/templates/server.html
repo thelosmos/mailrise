@@ -5,6 +5,7 @@
 <p class="muted">How notifications reach Mailrise: as email over SMTP, through the Apprise API over HTTP, or both. Both inputs use the same recipients. These settings are read when Mailrise starts, so changes need a container restart. Any field accepts <code>!env_var NAME [default]</code>.</p>
 <form method="post" action="/server">
   <input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset class="plain" {% if not can_edit %}disabled{% endif %}>
   <section class="card">
     <div class="heading"><h2>SMTP (email)</h2><label class="switch"><input type="checkbox" name="smtp_enabled" {% if values.smtp_enabled %}checked{% endif %}> On</label></div>
     <p class="muted">Devices and apps send email to <code>recipient@mailrise.xyz</code> through this server.</p>
@@ -55,6 +56,7 @@
     <label>Custom Python code (<code>import_code</code>) <input name="import_code" value="{{ values.import_code }}" placeholder="/config/custom.py"></label>
     <p class="muted">A Python file that defines a custom <code>router</code> and/or <code>authenticator</code>. A custom router replaces the recipients on the Recipients page.</p>
   </section>
-  <button class="primary">Save</button>
+</fieldset>
+  {% if can_edit %}<button class="primary">Save</button>{% endif %}
 </form>
 {% endblock %}

@@ -3,14 +3,16 @@
 {% block content %}
 <div class="heading">
   <h1>{{ ('Recipient ' ~ r.key) if original else 'New recipient' }}</h1>
-  {% if original %}
+  {% if original and not readonly %}
   <form method="post" action="/recipients/test" class="inline">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ original }}">
     <button>Send test notification</button>
   </form>
   {% endif %}
 </div>
+{% if readonly %}<div class="flash warn">You have view-only access. Service tokens and passwords are hidden.</div>{% endif %}
 <form method="post" action="/recipients/save" id="recipient-form">
+<fieldset class="plain" {% if readonly %}disabled{% endif %}>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <input type="hidden" name="original" value="{{ original }}">
   <section class="card">
@@ -57,11 +59,13 @@
           <td><input type="hidden" name="options" value="{{ json.dumps(u.options, default=str) }}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
         </tr>
       {% endfor %}
+      {% if not readonly %}
         <tr class="url-row">
           <td><input name="url" value="" class="mono" spellcheck="false" placeholder="discord://webhook_id/webhook_token" aria-label="Apprise URL"><small class="check"></small></td>
           <td><input name="tags" value="" aria-label="Tags"></td>
           <td><input type="hidden" name="options" value="{}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
         </tr>
+      {% endif %}
       </tbody>
     </table>
     <button type="button" id="add-row" class="small">Add another URL</button>
@@ -85,7 +89,8 @@
     <textarea name="extra" class="code" rows="6" spellcheck="false">{{ extra_yaml }}</textarea>
   </details>
 
-  <div class="actions"><button class="primary">Save recipient</button><a class="button" href="/recipients">Back</a></div>
+</fieldset>
+  <div class="actions">{% if not readonly %}<button class="primary">Save recipient</button>{% endif %}<a class="button" href="/recipients">Back</a></div>
 </form>
 
 <dialog id="builder" aria-labelledby="builder-title">

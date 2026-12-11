@@ -2,6 +2,12 @@
 Changelog
 =========
 
+Unreleased
+==========
+
+- Add ``mailrise.match`` rules to choose a configuration by sender and subject
+- Run flake8 and mypy in CI
+
 Version 1.4.0
 =============
 

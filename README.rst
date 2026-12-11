@@ -86,6 +86,16 @@ Pushover.
 Installation
 ============
 
+Web interface
+-------------
+
+This fork adds an optional web interface, served by the Mailrise process
+itself, for editing every part of the configuration with forms instead of
+writing YAML by hand. It has a login, serves HTTPS, validates each change
+with Mailrise and Apprise before saving, and Mailrise applies saved changes
+without a restart. See `docs/web.rst <docs/web.rst>`_ and the included
+``docker-compose.yml``.
+
 As a Docker container
 ---------------------
 

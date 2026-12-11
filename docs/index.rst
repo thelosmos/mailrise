@@ -30,6 +30,7 @@ Contents
    :maxdepth: 2
 
    Overview <readme>
+   Web interface <web>
    License <license>
    Authors <authors>
    Changelog <changelog>

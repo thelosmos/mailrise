@@ -1,0 +1,338 @@
+"""
+Tests for the configuration web interface.
+"""
+
+import re
+import typing as typ
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip('fastapi')
+
+# pylint: disable=wrong-import-position,redefined-outer-name
+from fastapi.testclient import TestClient  # noqa: E402
+
+from mailrise_web.app import create_app  # noqa: E402
+from mailrise_web.configfile import EnvVar, MailriseFile, validate_text  # noqa: E402
+from mailrise_web.settings import Settings  # noqa: E402
+
+PASSWORD = 'correct horse battery'
+
+
+def _settings(tmp_path: Path, **kw: typ.Any) -> Settings:
+    values: dict[str, typ.Any] = dict(
+        config_path=tmp_path / 'config' / 'mailrise.conf',
+        data_dir=tmp_path / 'data',
+        host='127.0.0.1',
+        port=0,
+        tls='off',
+        certfile='',
+        keyfile='',
+        admin_user='admin',
+        admin_password=PASSWORD,
+        session_hours=1,
+        forwarded_allow_ips='',
+        smtp_host='localhost',
+        backups=3,
+    )
+    values.update(kw)
+    return Settings(**values)
+
+
+def _csrf(html: str) -> str:
+    match = re.search(r'name="csrf" value="([^"]+)"', html)
+    assert match
+    return match.group(1)
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv('MAILRISE_WEB_INSECURE_COOKIES', '1')
+    saved = []
+    app = create_app(_settings(tmp_path), on_saved=lambda: saved.append(1))
+    with TestClient(app) as test_client:
+        test_client.saved = saved  # type: ignore[attr-defined]
+        yield test_client
+
+
+def _login(client: TestClient) -> str:
+    page = client.get('/login')
+    res = client.post(
+        '/login',
+        data={'csrf': _csrf(page.text), 'username': 'admin', 'password': PASSWORD},
+    )
+    assert res.status_code == 200, res.text
+    return _csrf(res.text)
+
+
+def test_requires_login(client: TestClient) -> None:
+    """Pages redirect to the login form, and the API refuses."""
+    res = client.get('/recipients', follow_redirects=False)
+    assert res.status_code == 303 and res.headers['location'] == '/login'
+    assert client.get('/api/services').status_code == 401
+    assert 'frame-ancestors' in res.headers['content-security-policy']
+
+
+def test_bad_login_and_throttle(client: TestClient) -> None:
+    """Wrong passwords fail, and repeated failures lock the client out."""
+    csrf = _csrf(client.get('/login').text)
+    for _ in range(5):
+        res = client.post(
+            '/login', data={'csrf': csrf, 'username': 'admin', 'password': 'nope'}
+        )
+        assert res.status_code == 401
+    res = client.post(
+        '/login', data={'csrf': csrf, 'username': 'admin', 'password': PASSWORD}
+    )
+    assert res.status_code == 429
+
+
+def test_csrf_required(client: TestClient) -> None:
+    """Form posts without the token are refused."""
+    _login(client)
+    res = client.post('/recipients/delete', data={'key': 'x'})
+    assert res.status_code == 403
+
+
+def test_recipient_round_trip(client: TestClient, tmp_path: Path) -> None:
+    """Adding a recipient writes YAML that Mailrise loads, and reloads it."""
+    csrf = _login(client)
+    res = client.post(
+        '/recipients/save',
+        data={
+            'csrf': csrf,
+            'original': '',
+            'key': 'alerts',
+            'url': ['json://localhost', '!env_var DISCORD_URL', ''],
+            'tags': ['home, lab', '', ''],
+            'options': ['{}', '{}', '{}'],
+            'title_template': '[$type] $subject',
+            'body_template': '$body',
+            'body_format': 'markdown',
+            'extra': 'version: 1',
+        },
+    )
+    assert res.status_code == 200, res.text
+    assert 'Saved recipient' in res.text
+    assert client.saved  # type: ignore[attr-defined]
+
+    text = (tmp_path / 'config' / 'mailrise.conf').read_text()
+    assert '!env_var DISCORD_URL' in text
+    doc = MailriseFile.from_text(text)
+    (recipient,) = doc.recipients()
+    assert recipient.urls[0].tags == ['home', 'lab']
+    assert recipient.urls[1].url == EnvVar('DISCORD_URL')
+    assert recipient.body_format == 'markdown'
+    assert recipient.extra == {'version': 1}
+    assert validate_text(text).ok
+
+
+def test_invalid_url_is_rejected(client: TestClient, tmp_path: Path) -> None:
+    """A URL that Apprise does not understand is not saved."""
+    csrf = _login(client)
+    res = client.post(
+        '/recipients/save',
+        data={
+            'csrf': csrf,
+            'original': '',
+            'key': 'bad',
+            'url': ['nosuchservice://x'],
+            'tags': [''],
+            'options': ['{}'],
+            'title_template': '$subject',
+            'body_template': '$body',
+            'body_format': '',
+            'extra': '',
+        },
+    )
+    assert res.status_code == 400
+    assert 'does not recognise' in res.text
+    assert not (tmp_path / 'config' / 'mailrise.conf').exists()
+
+
+def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
+    """Server settings and SMTP logins end up in the right YAML sections."""
+    csrf = _login(client)
+    (tmp_path / 'config').mkdir()
+    (tmp_path / 'config' / 'mailrise.conf').write_text(
+        'configs:\n  a:\n    urls: [json://localhost]\n'
+    )
+    res = client.post(
+        '/server',
+        data={
+            'csrf': csrf,
+            'listen_host': '',
+            'listen_port': '2525',
+            'tls_mode': 'starttls',
+            'tls_certfile': '/certs/a.pem',
+            'tls_keyfile': '/certs/a.key',
+            'smtp_hostname': 'mail.example.com',
+            'import_code': '',
+        },
+    )
+    assert res.status_code == 200, res.text
+    res = client.post(
+        '/logins',
+        data={'csrf': csrf, 'action': 'save', 'username': 'dev', 'password': 'pw'},
+    )
+    assert res.status_code == 200
+    doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
+    assert doc.data['listen'] == {'port': 2525}
+    assert doc.data['tls'] == {
+        'mode': 'starttls',
+        'certfile': '/certs/a.pem',
+        'keyfile': '/certs/a.key',
+    }
+    assert doc.data['smtp'] == {
+        'hostname': 'mail.example.com',
+        'auth': {'basic': {'dev': 'pw'}},
+    }
+    # TLS without a key is refused.
+    res = client.post(
+        '/server',
+        data={
+            'csrf': csrf,
+            'tls_mode': 'onconnect',
+            'tls_certfile': '',
+            'tls_keyfile': '',
+        },
+    )
+    assert res.status_code == 400
+
+
+def test_raw_yaml_backups_and_restore(client: TestClient, tmp_path: Path) -> None:
+    """The YAML editor keeps comments, and older versions can be restored."""
+    csrf = _login(client)
+    first = '# mine\nconfigs:\n  one:\n    urls: [json://localhost]\n'
+    second = first.replace('one', 'two')
+    for text in (first, second):
+        res = client.post('/yaml', data={'csrf': csrf, 'action': 'save', 'text': text})
+        assert res.status_code == 200
+    assert (tmp_path / 'config' / 'mailrise.conf').read_text() == second
+    res = client.post(
+        '/yaml', data={'csrf': csrf, 'action': 'save', 'text': 'configs: 3'}
+    )
+    assert res.status_code == 400
+    backups = sorted((tmp_path / 'data' / 'backups').iterdir())
+    assert len(backups) == 1 and backups[0].read_text() == first
+    client.post('/backups/restore', data={'csrf': csrf, 'name': backups[0].name})
+    assert (tmp_path / 'config' / 'mailrise.conf').read_text() == first
+    res = client.post(
+        '/backups/restore', data={'csrf': csrf, 'name': '../../etc/passwd'}
+    )
+    assert res.status_code == 200
+
+
+def test_services_api(client: TestClient) -> None:
+    """The URL builder gets Apprise's service list, and URLs can be checked."""
+    csrf = _login(client)
+    services = client.get('/api/services').json()['services']
+    assert any(s['name'] == 'Discord' for s in services)
+    res = client.post(
+        '/api/check-url',
+        json={'url': 'json://localhost'},
+        headers={'X-CSRF-Token': csrf},
+    )
+    assert res.json()['ok']
+    res = client.post('/api/check-url', json={'url': 'json://localhost'})
+    assert res.status_code == 403
+
+
+def test_setup_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without a preset password, the first account needs the logged token."""
+    monkeypatch.setenv('MAILRISE_WEB_INSECURE_COOKIES', '1')
+    settings = _settings(tmp_path, admin_password='')
+    with TestClient(create_app(settings)) as client:
+        page = client.get('/')
+        assert 'setup token' in page.text.lower()
+        data = {
+            'csrf': _csrf(page.text),
+            'token': 'wrong',
+            'username': 'me',
+            'password': PASSWORD,
+            'confirm': PASSWORD,
+        }
+        assert client.post('/setup', data=data).status_code == 400
+        data['token'] = (tmp_path / 'data' / 'setup-token').read_text()
+        res = client.post('/setup', data=data)
+        assert res.status_code == 200 and 'Admin account created' in res.text
+        assert not (tmp_path / 'data' / 'setup-token').exists()
+
+
+def test_preserves_unknown_url_options() -> None:
+    """Per-URL Apprise options that the form doesn't show survive a save."""
+    doc = MailriseFile.from_text(
+        'configs:\n  a:\n    urls:\n      - json://localhost:\n          - tag: x\n'
+        '            format: html\n'
+    )
+    doc.set_recipients(doc.recipients())
+    node = doc.data['configs']['a']['urls'][0]
+    assert node == {'json://localhost': [{'format': 'html', 'tag': 'x'}]}
+
+
+def test_yaml_parser_is_safe() -> None:
+    """The editor's YAML parser refuses Python object tags."""
+    result = validate_text('!!python/object/apply:os.system ["true"]\n')
+    assert not result.ok
+
+
+def test_env_var_field_parsing() -> None:
+    """'!env_var NAME [default]' in a form field becomes an EnvVar."""
+    assert EnvVar.parse(' !env_var TOKEN  a default ') == EnvVar('TOKEN', 'a default')
+    assert EnvVar.parse('!env_var TOKEN') == EnvVar('TOKEN')
+    assert EnvVar.parse('!env_varTOKEN') is None
+    assert EnvVar.parse('plain') is None
+
+
+def test_match_filters_round_trip(client: TestClient, tmp_path: Path) -> None:
+    """Sender and subject filters are saved where Mailrise reads them."""
+    csrf = _login(client)
+    common = {
+        'csrf': csrf,
+        'url': ['json://localhost'],
+        'tags': [''],
+        'options': ['{}'],
+        'title_template': '$subject',
+        'body_template': '$body',
+        'body_format': '',
+        'extra': '',
+    }
+    res = client.post(
+        '/recipients/save',
+        data={
+            **common,
+            'original': '',
+            'key': 'cameras',
+            'match_from': '*@frontdoor.lan\n',
+            'match_subject': '*motion*\r\n*person*',
+        },
+    )
+    assert res.status_code == 200, res.text
+    res = client.post(
+        '/recipients/save', data={**common, 'original': '', 'key': 'cameras*'}
+    )
+    assert res.status_code == 200, res.text
+    doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
+    assert doc.data['configs']['cameras']['mailrise']['match'] == {
+        'from': '*@frontdoor.lan',
+        'subject': ['*motion*', '*person*'],
+    }
+    assert 'match' not in doc.data['configs']['cameras*']['mailrise']
+    first, second = doc.recipients()
+    assert first.match_subject == ['*motion*', '*person*'] and not second.match_from
+    page = client.get('/recipients/edit', params={'key': 'cameras'})
+    assert '*@frontdoor.lan' in page.text
+
+
+def test_unknown_mailrise_options_survive() -> None:
+    """Keys under `mailrise:` that the form doesn't know are kept."""
+    doc = MailriseFile.from_text(
+        'configs:\n  a:\n    urls: [json://localhost]\n    mailrise:\n'
+        '      future_option: 1\n      match:\n        from: x\n        later: y\n'
+    )
+    doc.set_recipients(doc.recipients())
+    assert doc.data['configs']['a']['mailrise'] == {
+        'future_option': 1,
+        'match': {'later': 'y', 'from': 'x'},
+    }

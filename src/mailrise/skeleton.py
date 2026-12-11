@@ -5,18 +5,21 @@ This is the entry point for the `mailrise` command-line program.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
+import os
 import signal
 import ssl
 import sys
 import typing as typ
 from asyncio.events import new_event_loop
 from functools import partial
+from pathlib import Path
 
 from aiosmtpd.controller import UnthreadedController, SMTP
 
 from mailrise import __version__
-from mailrise.config import TLSMode, load_config
+from mailrise.config import MailriseConfig, TLSMode, load_config
 from mailrise.smtp import AppriseHandler
 
 __author__ = "Ryan Young"
@@ -59,8 +62,25 @@ def parse_args(args: list[str]) -> argparse.Namespace:
     parser.add_argument(
         dest="config",
         help="path to configuration file",
-        type=argparse.FileType("r"),
         metavar="CONFIG"
+    )
+    parser.add_argument(
+        "--web",
+        help="also serve the configuration web interface (or set MAILRISE_WEB=1)",
+        action="store_true",
+    )
+    parser.add_argument(
+        "--no-reload",
+        dest="reload",
+        help="do not reload the configuration file when it changes",
+        action="store_false",
+    )
+    parser.add_argument(
+        "--reload-interval",
+        dest="reload_interval",
+        help="seconds between checks for configuration file changes (default: 2)",
+        type=float,
+        default=2.0,
     )
     parser.add_argument(
         "-v",
@@ -93,19 +113,13 @@ def setup_logging(loglevel: int) -> None:
     )
 
 
-def main(args: list[str]) -> None:
-    """Loads the configuration specified on the command-line and starts an SMTP
-    server.
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, '').strip().lower() in ('1', 'true', 'yes', 'on')
 
-    Args:
-      args (List[str]): command line parameters as list of strings
-          (for example  ``["--verbose", "42"]``).
-    """
-    pargs = parse_args(args)
-    setup_logging(pargs.loglevel)
 
-    config = load_config(_logger, pargs.config)
-
+def make_controller(config: MailriseConfig, eloop: asyncio.AbstractEventLoop) \
+        -> UnthreadedController:
+    """Create the SMTP listener for a configuration."""
     tls: typ.Optional[ssl.SSLContext] = None
     tls_mode = config.tls_mode
     if tls_mode != TLSMode.OFF:
@@ -142,14 +156,106 @@ def main(args: list[str]) -> None:
         ', '.join(f'{kw}={makecon.keywords[kw]}'
                   for kw in ('authenticator', 'auth_required', 'auth_require_tls',
                              'tls_context', 'ssl_context', 'require_starttls')))
+    return makecon(loop=eloop)
 
+
+def begin_controller(controller: UnthreadedController) -> None:
+    """Start listening, whether or not the event loop is already running."""
+    loop = controller.loop
+    if not loop.is_running():
+        controller.begin()
+        return
+
+    async def _begin() -> None:
+        try:
+            # pylint: disable-next=protected-access
+            controller.server_coro = controller._create_server()
+            controller.server = await controller.server_coro
+        except OSError:
+            _logger.exception('Could not start the SMTP server')
+    loop.create_task(_begin())
+
+
+def _load_initial(path: str, tolerate_errors: bool) -> typ.Optional[MailriseConfig]:
+    try:
+        if path == '-':
+            return load_config(_logger, typ.cast(typ.Any, sys.stdin))
+        with open(path, 'r', encoding='utf-8') as file:
+            return load_config(_logger, file)
+    except (OSError, SystemExit) as exc:
+        if not tolerate_errors:
+            if isinstance(exc, OSError):
+                _logger.critical('Cannot read configuration file %s: %s', path, exc)
+                raise SystemExit(1) from exc
+            raise
+        _logger.warning('No usable configuration at %s yet. The SMTP server will '
+                        'start once a valid configuration is saved from the web '
+                        'interface.', path)
+        return None
+
+
+def _started(controller: UnthreadedController) -> UnthreadedController:
+    begin_controller(controller)
+    return controller
+
+
+def main(args: list[str]) -> None:
+    """Loads the configuration specified on the command-line and starts an SMTP
+    server.
+
+    Args:
+      args (List[str]): command line parameters as list of strings
+          (for example  ``["--verbose", "42"]``).
+    """
+    pargs = parse_args(args)
+    web = pargs.web or _env_flag('MAILRISE_WEB')
+    # The web interface prints its setup token at INFO/WARNING level.
+    setup_logging(pargs.loglevel or (logging.INFO if web else logging.WARNING))
+
+    config = _load_initial(pargs.config, tolerate_errors=web)
     eloop = new_event_loop()
-    controller = makecon(loop=eloop)
+    controller = make_controller(config, eloop) if config else None
+
+    reloader = None
+    if (pargs.reload or web) and pargs.config != '-':
+        reloader = ConfigReloader(
+            pargs.config, controller, config,
+            start=lambda new: _started(make_controller(new, eloop)))
+        try:
+            eloop.add_signal_handler(signal.SIGHUP, reloader.reload)
+        except (NotImplementedError, AttributeError):
+            pass
+        if pargs.reload:
+            reloader.watch(eloop, pargs.reload_interval)
+            _logger.info('Watching %s for changes', pargs.config)
+
+    web_server = None
+    if web:
+        try:
+            # pylint: disable=import-outside-toplevel
+            from mailrise_web.server import start_embedded
+            from mailrise_web.settings import Settings
+        except ImportError as exc:
+            _logger.critical('The web interface is not installed. Install it with: '
+                             'pip install "mailrise[web]" (%s)', exc)
+            raise SystemExit(1) from exc
+        settings = Settings.from_env()
+        settings = Settings(**{**settings.__dict__,
+                               'config_path': Path(os.path.abspath(pargs.config))})
+        assert reloader is not None
+        web_server = start_embedded(eloop, settings, on_saved=reloader.reload)
 
     def clean_exit():
         _logger.info('Caught exit signal...')
-        eloop.stop()
-        controller.end()
+        if reloader is not None and reloader.controller is not None:
+            reloader.controller.end()
+        elif controller is not None:
+            controller.end()
+        if web_server is not None:
+            web_server.should_exit = True
+            eloop.call_later(1.0, eloop.stop)
+        else:
+            eloop.stop()
 
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -159,8 +265,112 @@ def main(args: list[str]) -> None:
         # up a handler.
         pass
 
-    controller.begin()
+    if controller is not None:
+        controller.begin()
     eloop.run_forever()
+
+
+# Settings that are bound when the SMTP listener starts. Changing any of these
+# requires restarting Mailrise.
+_RESTART_FIELDS = ('listen_host', 'listen_port', 'tls_mode', 'tls_certfile',
+                   'tls_keyfile', 'smtp_hostname')
+
+
+class ConfigReloader:
+    """Reloads the configuration file when it changes and applies the new
+    recipients and SMTP logins to a running controller.
+
+    Each new SMTP connection picks up the handler and authenticator that were
+    current when it was opened. Listener settings (address, port, TLS and the
+    advertised hostname) cannot change without a restart; a warning is logged
+    when they do.
+    """
+
+    def __init__(self, path: str, controller: typ.Any,
+                 config: typ.Optional[MailriseConfig],
+                 start: typ.Optional[typ.Callable[[MailriseConfig], typ.Any]] = None) \
+            -> None:
+        self.path = path
+        self.controller = controller
+        self.config = config
+        self.start = start
+        self._stamp = self._file_stamp()
+
+    def _file_stamp(self) -> typ.Optional[tuple[int, int, int]]:
+        try:
+            stat = os.stat(self.path)
+        except OSError:
+            return None
+        return (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+
+    def check(self) -> bool:
+        """Reload if the file changed since the last check. Returns True if a
+        new configuration was applied."""
+        stamp = self._file_stamp()
+        if stamp is None or stamp == self._stamp:
+            return False
+        self._stamp = stamp
+        return self.reload()
+
+    def reload(self) -> bool:
+        """Load the configuration file and apply it. On error, the previous
+        configuration stays active. Returns True if the new one was applied."""
+        logger = self.config.logger if self.config else _logger
+        logger.info('Reloading configuration from %s', self.path)
+        self._stamp = self._file_stamp()
+        try:
+            with open(self.path, 'r', encoding='utf-8') as file:
+                new = load_config(logger, file)
+        except (SystemExit, Exception):  # pylint: disable=broad-except
+            logger.error(
+                'Configuration reload failed; keeping the previous configuration')
+            return False
+
+        if self.config is None or self.controller is None:
+            # Nothing was listening yet: start the SMTP server now.
+            if self.start is None:
+                return False
+            try:
+                self.controller = self.start(new)
+            except Exception:  # pylint: disable=broad-except
+                logger.exception('Could not start the SMTP server')
+                self.controller = None
+                return False
+            self.config = new
+            logger.info('SMTP server started')
+            return True
+
+        changed = [f for f in _RESTART_FIELDS
+                   if getattr(new, f) != getattr(self.config, f)]
+        if changed:
+            logger.warning('These settings changed but need a restart to take '
+                           'effect: %s',
+                           ', '.join(changed))
+        had_auth = self.config.authenticator is not None
+        if had_auth != (new.authenticator is not None):
+            logger.warning('SMTP authentication was %s; this needs a restart to '
+                           'take effect',
+                           'enabled' if new.authenticator else 'disabled')
+            # Keep the listener's auth setting as it was; only swap logins.
+            if not had_auth:
+                new = new._replace(authenticator=None)
+            else:
+                new = new._replace(authenticator=self.config.authenticator)
+
+        self.controller.handler = AppriseHandler(config=new)
+        self.controller.SMTP_kwargs['authenticator'] = new.authenticator
+        self.config = new
+        logger.info('Configuration reloaded')
+        return True
+
+    def watch(self, loop: asyncio.AbstractEventLoop, interval: float) -> None:
+        """Poll the file for changes every `interval` seconds."""
+        def tick():
+            try:
+                self.check()
+            finally:
+                loop.call_later(interval, tick)
+        loop.call_later(interval, tick)
 
 
 def run() -> None:

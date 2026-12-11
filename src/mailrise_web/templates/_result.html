@@ -1,0 +1,5 @@
+{% if result %}
+  {% if result.ok %}<div class="flash ok">The configuration is valid.</div>{% endif %}
+  {% if result.errors %}<div class="flash error"><strong>Errors</strong><ul>{% for e in result.errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if result.warnings %}<div class="flash warn"><strong>Warnings</strong><ul>{% for w in result.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+{% endif %}

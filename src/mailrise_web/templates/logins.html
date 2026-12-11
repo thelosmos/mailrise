@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}SMTP logins{% endblock %}
+{% block content %}
+<h1>SMTP logins</h1>
+<p class="muted">With at least one login, Mailrise requires SMTP authentication. Mailrise stores these passwords as written in its config file, so use passwords made only for this, or <code>!env_var NAME</code> to read one from the environment. Turning authentication on or off needs a restart; changing logins does not.</p>
+<table class="card">
+  <thead><tr><th>User</th><th>Password</th><th></th></tr></thead>
+  <tbody>
+  {% for name, pw in logins.items() %}
+    <tr>
+      <td>{{ name }}</td>
+      <td>{% if pw.__class__.__name__ == 'EnvVar' %}<code>{{ pw }}</code>{% else %}••••••••{% endif %}</td>
+      <td>
+        <form method="post" action="/logins" data-confirm="Remove the login {{ name }}?">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="username" value="{{ name }}">
+          <button class="danger small">Remove</button>
+        </form>
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="3" class="muted">No logins. Anyone who can reach the SMTP port can send notifications.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<form method="post" action="/logins" class="card">
+  <h2>Add or change a login</h2>
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="save">
+  <label>User name <input name="username" required autocomplete="off"></label>
+  <label>Password <input name="password" type="password" required autocomplete="new-password"></label>
+  <button class="primary">Save login</button>
+</form>
+{% endblock %}

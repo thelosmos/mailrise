@@ -64,13 +64,14 @@ def _field(key: str, spec: dict[str, typ.Any]) -> dict[str, typ.Any]:
     }
 
 
-def _group_members(tokens: dict[str, typ.Any]) -> set[str]:
-    """Tokens that are only parts of a list token (e.g. one target)."""
-    members: set[str] = set()
-    for spec in tokens.values():
+def _group_members(tokens: dict[str, typ.Any]) -> dict[str, str]:
+    """Tokens that are only parts of a list token (e.g. one target), mapped to
+    the list token that holds them."""
+    members: dict[str, str] = {}
+    for key, spec in tokens.items():
         group = spec.get('group')
         if group:
-            members.update(_values(group))
+            members.update((member, key) for member in _values(group))
     return members
 
 
@@ -118,6 +119,9 @@ def services() -> list[dict[str, typ.Any]]:
                 ],
                 'category': str(schema.get('category') or ''),
                 'tokens': [_field(k, v) for k, v in tokens.items() if k not in members],
+                # A URL form may name a part (ntfy://{topic}) that the form
+                # fills through its list token ({targets}).
+                'parts': members,
                 'kwargs': [_field(k, v) for k, v in kwargs.items()],
                 'args': [
                     _field(k, v) for k, v in args.items() if k not in _COMMON_ARGS
@@ -293,7 +297,10 @@ def _template_tokens(template: str) -> set[str]:
 
 def _check_template(entry: dict[str, typ.Any], filled: set[str]) -> None:
     """Require the fields of at least one of the service's URL forms."""
-    templates = [_template_tokens(t) for t in entry['templates']]
+    parts = entry.get('parts', {})
+    templates = [
+        {parts.get(k, k) for k in _template_tokens(t)} for t in entry['templates']
+    ]
     if not templates or any(t <= filled for t in templates):
         return
     names = {t['key']: t['name'] for t in entry['tokens']}

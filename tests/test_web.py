@@ -283,3 +283,56 @@ def test_env_var_field_parsing() -> None:
     assert EnvVar.parse('!env_var TOKEN') == EnvVar('TOKEN')
     assert EnvVar.parse('!env_varTOKEN') is None
     assert EnvVar.parse('plain') is None
+
+
+def test_match_filters_round_trip(client: TestClient, tmp_path: Path) -> None:
+    """Sender and subject filters are saved where Mailrise reads them."""
+    csrf = _login(client)
+    common = {
+        'csrf': csrf,
+        'url': ['json://localhost'],
+        'tags': [''],
+        'options': ['{}'],
+        'title_template': '$subject',
+        'body_template': '$body',
+        'body_format': '',
+        'extra': '',
+    }
+    res = client.post(
+        '/recipients/save',
+        data={
+            **common,
+            'original': '',
+            'key': 'cameras',
+            'match_from': '*@frontdoor.lan\n',
+            'match_subject': '*motion*\r\n*person*',
+        },
+    )
+    assert res.status_code == 200, res.text
+    res = client.post(
+        '/recipients/save', data={**common, 'original': '', 'key': 'cameras*'}
+    )
+    assert res.status_code == 200, res.text
+    doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
+    assert doc.data['configs']['cameras']['mailrise']['match'] == {
+        'from': '*@frontdoor.lan',
+        'subject': ['*motion*', '*person*'],
+    }
+    assert 'match' not in doc.data['configs']['cameras*']['mailrise']
+    first, second = doc.recipients()
+    assert first.match_subject == ['*motion*', '*person*'] and not second.match_from
+    page = client.get('/recipients/edit', params={'key': 'cameras'})
+    assert '*@frontdoor.lan' in page.text
+
+
+def test_unknown_mailrise_options_survive() -> None:
+    """Keys under `mailrise:` that the form doesn't know are kept."""
+    doc = MailriseFile.from_text(
+        'configs:\n  a:\n    urls: [json://localhost]\n    mailrise:\n'
+        '      future_option: 1\n      match:\n        from: x\n        later: y\n'
+    )
+    doc.set_recipients(doc.recipients())
+    assert doc.data['configs']['a']['mailrise'] == {
+        'future_option': 1,
+        'match': {'later': 'y', 'from': 'x'},
+    }

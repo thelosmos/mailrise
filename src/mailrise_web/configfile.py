@@ -170,6 +170,9 @@ class Recipient:
         body_template: Template for notification bodies.
         body_format: '', 'text', 'html' or 'markdown'.
         extra: Other Apprise YAML keys (version, tag, asset, include...).
+        match_from: Sender address patterns this recipient is limited to.
+        match_subject: Subject patterns this recipient is limited to.
+        mailrise_extra: Other keys under `mailrise:`, kept as they were.
     """
 
     key: str
@@ -178,12 +181,23 @@ class Recipient:
     body_template: str = DEFAULT_BODY
     body_format: str = ''
     extra: dict[str, typ.Any] = field(default_factory=dict)
+    match_from: list[str] = field(default_factory=list)
+    match_subject: list[str] = field(default_factory=list)
+    mailrise_extra: dict[str, typ.Any] = field(default_factory=dict)
 
     @classmethod
     def from_yaml(cls, key: str, node: typ.Any) -> Recipient:
         """Read a recipient from its YAML node."""
         node = dict(node) if isinstance(node, dict) else {}
         mr_cfg = node.pop('mailrise', None) or {}
+        mr_cfg = dict(mr_cfg) if isinstance(mr_cfg, dict) else {}
+        match = mr_cfg.get('match')
+        match = dict(match) if isinstance(match, dict) else {}
+        known = ('title_template', 'body_template', 'body_format')
+        mr_extra = {k: v for k, v in mr_cfg.items() if k not in known + ('match',)}
+        match_extra = {k: v for k, v in match.items() if k not in ('from', 'subject')}
+        if match_extra:
+            mr_extra['match'] = match_extra
         urls_node = node.pop('urls', None)
         urls: list[UrlEntry] = []
         if isinstance(urls_node, list):
@@ -198,6 +212,9 @@ class Recipient:
             body_template=str(mr_cfg.get('body_template', DEFAULT_BODY)),
             body_format=str(mr_cfg.get('body_format') or ''),
             extra=node,
+            match_from=_patterns(match.get('from')),
+            match_subject=_patterns(match.get('subject')),
+            mailrise_extra=mr_extra,
         )
 
     def to_yaml(self) -> dict[str, typ.Any]:
@@ -217,6 +234,22 @@ class Recipient:
             mr_cfg['body_template'] = self.body_template
         if self.body_format:
             mr_cfg['body_format'] = self.body_format
+        match: dict[str, typ.Any] = {}
+        for name, patterns in (
+            ('from', self.match_from),
+            ('subject', self.match_subject),
+        ):
+            if len(patterns) == 1:
+                match[name] = patterns[0]
+            elif patterns:
+                match[name] = list(patterns)
+        for key, value in self.mailrise_extra.items():
+            if key == 'match' and isinstance(value, dict):
+                match = {**value, **match}
+            else:
+                mr_cfg[key] = value
+        if match:
+            mr_cfg['match'] = match
         if mr_cfg:
             node['mailrise'] = mr_cfg
         return node
@@ -231,6 +264,19 @@ class Recipient:
     def address(self) -> str:
         """The email address to send to, for display."""
         return self.key if '@' in self.key else f'{self.key}@mailrise.xyz'
+
+
+def _patterns(node: typ.Any) -> list[str]:
+    if node is None:
+        return []
+    if isinstance(node, list):
+        return [str(p) for p in node]
+    return [str(node)]
+
+
+def split_patterns(text: str) -> list[str]:
+    """Patterns typed one per line into a form field."""
+    return [line.strip() for line in text.splitlines() if line.strip()]
 
 
 def _parse_url_item(item: typ.Any) -> list[UrlEntry]:

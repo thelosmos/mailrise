@@ -46,6 +46,7 @@ from mailrise_web.configfile import (
     from_field,
     parse_yaml,
     redact,
+    split_patterns,
     to_field,
     validate_text,
 )
@@ -580,6 +581,9 @@ def create_app(
             body_template=str(data.get('body_template', '')),
             body_format=str(data.get('body_format', '')),
             extra=extra,
+            match_from=split_patterns(str(data.get('match_from', ''))),
+            match_subject=split_patterns(str(data.get('match_subject', ''))),
+            mailrise_extra=_json_dict(str(data.get('mailrise_extra', ''))),
         )
         if recipient.body_format not in BODY_FORMATS:
             errors.append('Unknown body format.')
@@ -801,6 +805,14 @@ def create_app(
         return redirect('/')
 
     return app
+
+
+def _json_dict(text: str) -> dict[str, typ.Any]:
+    try:
+        value = json.loads(text or '{}')
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
 
 
 def _resolve_env(value: typ.Any) -> typ.Any:

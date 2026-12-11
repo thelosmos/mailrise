@@ -10,7 +10,8 @@ What it does
 ============
 
 - **Recipients**: add, edit, reorder and delete the entries under
-  ``configs``: the address or wildcard pattern, the Apprise URLs and their
+  ``configs``: the address or wildcard pattern, sender and subject filters
+  (``mailrise.match``), the Apprise URLs and their
   tags, the title and body templates, the body format, and any other Apprise
   YAML keys. A URL builder lists every service your installed Apprise
   supports and fills in the URL for you; each URL is checked by Apprise as

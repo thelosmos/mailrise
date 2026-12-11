@@ -2,7 +2,7 @@
 {% block title %}Recipients{% endblock %}
 {% block content %}
 <div class="heading"><h1>Recipients</h1><a class="button primary" href="/recipients/new">Add a recipient</a></div>
-<p class="muted">Each recipient is an email address. Mail sent to it becomes a notification on its Apprise URLs. Add <code>.info</code>, <code>.success</code>, <code>.warning</code> or <code>.failure</code> to the name part to set the notification type (for example <code>alerts.failure@mailrise.xyz</code>). Names with wildcards (<code>*</code>, <code>?</code>) match many addresses; the first match in this list wins.</p>
+<p class="muted">Each recipient is an email address. Mail sent to it becomes a notification on its Apprise URLs. Add <code>.info</code>, <code>.success</code>, <code>.warning</code> or <code>.failure</code> to the name part to set the notification type (for example <code>alerts.failure@mailrise.xyz</code>). Names with wildcards (<code>*</code>, <code>?</code>) match many addresses. Mailrise uses the first recipient in this list whose address fits and whose sender/subject filters (if any) match.</p>
 <table class="card">
   <thead><tr><th>Order</th><th>Address</th><th>Notifies</th><th></th></tr></thead>
   <tbody>
@@ -12,7 +12,7 @@
       <form method="post" action="/recipients/move" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ r.key }}"><input type="hidden" name="direction" value="up"><button class="small" {% if loop.first %}disabled{% endif %} aria-label="Move up">↑</button></form>
       <form method="post" action="/recipients/move" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ r.key }}"><input type="hidden" name="direction" value="down"><button class="small" {% if loop.last %}disabled{% endif %} aria-label="Move down">↓</button></form>
     </td>
-    <td><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a></td>
+    <td><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a>{% if r.match_from %}<br><span class="muted">from {{ r.match_from|join(', ') }}</span>{% endif %}{% if r.match_subject %}<br><span class="muted">subject {{ r.match_subject|join(', ') }}</span>{% endif %}</td>
     <td>{% for u in r.urls %}<code class="url">{{ redact(u.url) }}</code>{% if u.tags %} <span class="tag">{{ u.tags|join(', ') }}</span>{% endif %}<br>{% endfor %}{% if r.extra %}<span class="muted">+ extra Apprise settings</span>{% endif %}</td>
     <td>
       <form method="post" action="/recipients/delete" data-confirm="Delete the recipient {{ r.key }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ r.key }}"><button class="danger small">Delete</button></form>

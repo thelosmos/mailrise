@@ -75,6 +75,7 @@ class AppriseHandler(typ.NamedTuple):
                 ' '.join(part.get_content_type() for part in mpe.message.iter_parts())
             self.config.logger.error('Failed to parse %s message: [ %s ]',
                                      mpe.message.get_content_type(), subparts)
+            return '554 could not read message'
         self.config.logger.info('Accepted email: %s', _logmessage(notification))
 
         try:

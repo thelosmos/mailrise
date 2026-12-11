@@ -65,7 +65,7 @@ class AppriseHandler(typ.NamedTuple):
         """Called during DATA after the entire message ('SMTP content' as described
         in RFC 5321) has been received."""
         assert isinstance(envelope.content, bytes)
-        parser = BytesParser(policy=email.policy.default) # type: ignore
+        parser = BytesParser(policy=email.policy.default)  # type: ignore
         message = parser.parsebytes(envelope.content)
         assert isinstance(message, StdlibEmailMessage)
         try:
@@ -75,6 +75,7 @@ class AppriseHandler(typ.NamedTuple):
                 ' '.join(part.get_content_type() for part in mpe.message.iter_parts())
             self.config.logger.error('Failed to parse %s message: [ %s ]',
                                      mpe.message.get_content_type(), subparts)
+            return '554 could not read message'
         self.config.logger.info('Accepted email: %s', _logmessage(notification))
 
         try:
@@ -91,7 +92,8 @@ class AppriseHandler(typ.NamedTuple):
             return_exceptions=True
         )
         if any(isinstance(result, AppriseNotifyFailure) for result in results):
-            self.config.logger.warning('Notification failed: %s', _logmessage(notification))
+            self.config.logger.warning(
+                'Notification failed: %s', _logmessage(notification))
             return '450 failed to send notification'
 
         return '250 OK'
@@ -163,10 +165,12 @@ def _logmessage(msg: r.EmailMessage) -> str:
     subject = msg.subject
     body_abridged = (msg.body.strip().split('\n')[0])[:20]
     body = f'{body_abridged} ({len(msg.body) / 1024:.1f}K)'
-    attachments = ', '.join(f'{a.filename} ({len(a.data) / 1024:.1f}K)' for a in msg.attachments)
+    attachments = ', '.join(
+        f'{a.filename} ({len(a.data) / 1024:.1f}K)' for a in msg.attachments)
 
     attachments_field = f' attach: [ {attachments} ]' if attachments else ''
-    return f'address: [ {addresses} ] subject: [ {subject} ] body: [ {body} ]{attachments_field}'
+    return (f'address: [ {addresses} ] subject: [ {subject} ] '
+            f'body: [ {body} ]{attachments_field}')
 
 
 async def _apprise_notify(config: MailriseConfig, data: r.AppriseNotification):
@@ -234,5 +238,6 @@ class _AttachMailrise(AttachBase):
         return f'mailrise://{hex(id(self))}'
 
     @staticmethod
-    def parse_url(url: str, **kwargs: typ.Any) -> typ.Dict[str, typ.Any]: # type: ignore
+    def parse_url(  # type: ignore
+            url: str, **kwargs: typ.Any) -> typ.Dict[str, typ.Any]:
         return {}

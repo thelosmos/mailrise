@@ -39,3 +39,9 @@ jobs:
 
       - name: Run tests
         run: python -m pytest
+
+      - name: Check style with flake8
+        run: python -m flake8 src tests
+
+      - name: Check types with mypy
+        run: python -m mypy src tests

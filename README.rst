@@ -209,6 +209,18 @@ configs.<name>.mailrise.body_format    string     Sets the data type for notific
                                                   If not specified here, the data type is inferred from the body part of the
                                                   email message. So if you have your body template set to anything but the
                                                   default value of ``$body``, you might want to set a data type here.
+configs.<name>.mailrise.match.from     string or  Only use this configuration if the sender's email address matches this
+                                       list       `fnmatch <https://docs.python.org/3/library/fnmatch.html>`_ pattern, or
+                                                  one of the patterns in a list. Matching ignores case, and the display name
+                                                  is left out, so ``Front Door <cam@frontdoor.lan>`` is matched as
+                                                  ``cam@frontdoor.lan``.
+
+                                                  If the email doesn't match, Mailrise moves on to the next configuration
+                                                  whose ``<name>`` fits the recipient, in file order. If none is left, the
+                                                  email is not forwarded for that recipient. Since every ``<name>`` must be
+                                                  unique, add the fallback under a wildcard such as ``"cameras*"``.
+configs.<name>.mailrise.match.subject  string or  Like ``match.from``, but matched against the email subject. When both are
+                                       list       set, the email has to meet both.
 import_code                            string     Allows advanced users to supply their own Python code to replace key
                                                   components of Mailrise. Place the path to the Python source file here.
                                                   See "Custom routers and authenticators" below. Custom routers ignore any
@@ -309,6 +321,24 @@ underlying JSON structure, a useful aid.
       my_cool_name@mycooldomain.com:
         urls:
           - pover://USER_KEY@TOKEN
+
+      # You can send to this config with "cameras@mailrise.xyz", but it only
+      # handles motion alerts from the front door camera. Any other email to
+      # "cameras" falls through to the "cameras*" config below.
+      #
+      cameras:
+        urls:
+          - pover://USER_KEY@TOKEN
+        mailrise:
+          match:
+            from: "*@frontdoor.lan"
+            subject:
+              - "*motion*"
+              - "*person*"
+
+      "cameras*":
+        urls:
+          - discord://WEBHOOK_ID/WEBHOOK_TOKEN
 
       # We also support wildcards with the fnmatch library; see
       # https://docs.python.org/3/library/fnmatch.html for the full syntax.

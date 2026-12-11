@@ -29,8 +29,9 @@ def _setup(tmp_path: Path) -> tuple[Path, ConfigReloader, SimpleNamespace]:
     path.write_text(BASE)
     with open(path, encoding='utf-8') as file:
         config = load_config(_logger, file)
-    controller = SimpleNamespace(handler=None,
-                                 SMTP_kwargs={'authenticator': config.authenticator})
+    controller = SimpleNamespace(
+        handler=None, SMTP_kwargs={'authenticator': config.authenticator}
+    )
     return path, ConfigReloader(str(path), controller, config), controller
 
 
@@ -66,6 +67,7 @@ def test_reload_keeps_old_config_on_error(tmp_path: Path) -> None:
 def test_reload_cannot_toggle_auth(tmp_path: Path) -> None:
     """Turning SMTP auth off needs a restart, so the old logins stay active."""
     path, reloader, controller = _setup(tmp_path)
+    assert reloader.config is not None
     old_auth = reloader.config.authenticator
     _bump(path, BASE.split('smtp:')[0])
     assert reloader.check()

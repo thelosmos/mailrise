@@ -168,7 +168,8 @@ def begin_controller(controller: UnthreadedController) -> None:
 
     async def _begin() -> None:
         try:
-            controller.server_coro = controller._create_server()  # pylint: disable=protected-access
+            # pylint: disable-next=protected-access
+            controller.server_coro = controller._create_server()
             controller.server = await controller.server_coro
         except OSError:
             _logger.exception('Could not start the SMTP server')
@@ -187,8 +188,9 @@ def _load_initial(path: str, tolerate_errors: bool) -> typ.Optional[MailriseConf
                 _logger.critical('Cannot read configuration file %s: %s', path, exc)
                 raise SystemExit(1) from exc
             raise
-        _logger.warning('No usable configuration at %s yet. The SMTP server will start '
-                        'once a valid configuration is saved from the web interface.', path)
+        _logger.warning('No usable configuration at %s yet. The SMTP server will '
+                        'start once a valid configuration is saved from the web '
+                        'interface.', path)
         return None
 
 
@@ -320,7 +322,8 @@ class ConfigReloader:
             with open(self.path, 'r', encoding='utf-8') as file:
                 new = load_config(logger, file)
         except (SystemExit, Exception):  # pylint: disable=broad-except
-            logger.error('Configuration reload failed; keeping the previous configuration')
+            logger.error(
+                'Configuration reload failed; keeping the previous configuration')
             return False
 
         if self.config is None or self.controller is None:
@@ -340,11 +343,13 @@ class ConfigReloader:
         changed = [f for f in _RESTART_FIELDS
                    if getattr(new, f) != getattr(self.config, f)]
         if changed:
-            logger.warning('These settings changed but need a restart to take effect: %s',
+            logger.warning('These settings changed but need a restart to take '
+                           'effect: %s',
                            ', '.join(changed))
         had_auth = self.config.authenticator is not None
         if had_auth != (new.authenticator is not None):
-            logger.warning('SMTP authentication was %s; this needs a restart to take effect',
+            logger.warning('SMTP authentication was %s; this needs a restart to '
+                           'take effect',
                            'enabled' if new.authenticator else 'disabled')
             # Keep the listener's auth setting as it was; only swap logins.
             if not had_auth:

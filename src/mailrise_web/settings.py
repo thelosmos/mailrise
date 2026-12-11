@@ -34,6 +34,7 @@ class Settings:
         smtp_host: How to reach Mailrise's SMTP listener for test emails.
         backups: How many previous config versions to keep.
     """
+
     config_path: Path
     data_dir: Path
     host: str

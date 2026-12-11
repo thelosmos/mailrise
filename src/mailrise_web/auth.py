@@ -60,8 +60,11 @@ class AdminStore:
     def set(self, username: str, password: str) -> None:
         """Create or replace the admin account."""
         check_password(password)
-        data = {'username': username, 'hash': _hasher.hash(password),
-                'changed': int(time.time())}
+        data = {
+            'username': username,
+            'hash': _hasher.hash(password),
+            'changed': int(time.time()),
+        }
         _write_private(self.path, json.dumps(data))
         self.setup_token_path.unlink(missing_ok=True)
 
@@ -110,8 +113,9 @@ def check_password(password: str) -> None:
 class Throttle:
     """Limits failed logins per client address."""
 
-    def __init__(self, max_failures: int = 5, window: float = 300.0,
-                 lockout: float = 300.0) -> None:
+    def __init__(
+        self, max_failures: int = 5, window: float = 300.0, lockout: float = 300.0
+    ) -> None:
         self.max_failures = max_failures
         self.window = window
         self.lockout = lockout

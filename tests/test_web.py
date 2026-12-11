@@ -3,6 +3,7 @@ Tests for the configuration web interface.
 """
 
 import re
+import typing as typ
 from pathlib import Path
 
 import pytest
@@ -19,12 +20,22 @@ from mailrise_web.settings import Settings  # noqa: E402
 PASSWORD = 'correct horse battery'
 
 
-def _settings(tmp_path: Path, **kw) -> Settings:
-    values = dict(
-        config_path=tmp_path / 'config' / 'mailrise.conf', data_dir=tmp_path / 'data',
-        host='127.0.0.1', port=0, tls='off', certfile='', keyfile='',
-        admin_user='admin', admin_password=PASSWORD, session_hours=1,
-        forwarded_allow_ips='', smtp_host='localhost', backups=3)
+def _settings(tmp_path: Path, **kw: typ.Any) -> Settings:
+    values: dict[str, typ.Any] = dict(
+        config_path=tmp_path / 'config' / 'mailrise.conf',
+        data_dir=tmp_path / 'data',
+        host='127.0.0.1',
+        port=0,
+        tls='off',
+        certfile='',
+        keyfile='',
+        admin_user='admin',
+        admin_password=PASSWORD,
+        session_hours=1,
+        forwarded_allow_ips='',
+        smtp_host='localhost',
+        backups=3,
+    )
     values.update(kw)
     return Settings(**values)
 
@@ -47,8 +58,10 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 def _login(client: TestClient) -> str:
     page = client.get('/login')
-    res = client.post('/login', data={'csrf': _csrf(page.text), 'username': 'admin',
-                                      'password': PASSWORD})
+    res = client.post(
+        '/login',
+        data={'csrf': _csrf(page.text), 'username': 'admin', 'password': PASSWORD},
+    )
     assert res.status_code == 200, res.text
     return _csrf(res.text)
 
@@ -65,11 +78,13 @@ def test_bad_login_and_throttle(client: TestClient) -> None:
     """Wrong passwords fail, and repeated failures lock the client out."""
     csrf = _csrf(client.get('/login').text)
     for _ in range(5):
-        res = client.post('/login', data={'csrf': csrf, 'username': 'admin',
-                                          'password': 'nope'})
+        res = client.post(
+            '/login', data={'csrf': csrf, 'username': 'admin', 'password': 'nope'}
+        )
         assert res.status_code == 401
-    res = client.post('/login', data={'csrf': csrf, 'username': 'admin',
-                                      'password': PASSWORD})
+    res = client.post(
+        '/login', data={'csrf': csrf, 'username': 'admin', 'password': PASSWORD}
+    )
     assert res.status_code == 429
 
 
@@ -83,12 +98,21 @@ def test_csrf_required(client: TestClient) -> None:
 def test_recipient_round_trip(client: TestClient, tmp_path: Path) -> None:
     """Adding a recipient writes YAML that Mailrise loads, and reloads it."""
     csrf = _login(client)
-    res = client.post('/recipients/save', data={
-        'csrf': csrf, 'original': '', 'key': 'alerts',
-        'url': ['json://localhost', '!env_var DISCORD_URL', ''],
-        'tags': ['home, lab', '', ''], 'options': ['{}', '{}', '{}'],
-        'title_template': '[$type] $subject', 'body_template': '$body',
-        'body_format': 'markdown', 'extra': 'version: 1'})
+    res = client.post(
+        '/recipients/save',
+        data={
+            'csrf': csrf,
+            'original': '',
+            'key': 'alerts',
+            'url': ['json://localhost', '!env_var DISCORD_URL', ''],
+            'tags': ['home, lab', '', ''],
+            'options': ['{}', '{}', '{}'],
+            'title_template': '[$type] $subject',
+            'body_template': '$body',
+            'body_format': 'markdown',
+            'extra': 'version: 1',
+        },
+    )
     assert res.status_code == 200, res.text
     assert 'Saved recipient' in res.text
     assert client.saved  # type: ignore[attr-defined]
@@ -107,10 +131,21 @@ def test_recipient_round_trip(client: TestClient, tmp_path: Path) -> None:
 def test_invalid_url_is_rejected(client: TestClient, tmp_path: Path) -> None:
     """A URL that Apprise does not understand is not saved."""
     csrf = _login(client)
-    res = client.post('/recipients/save', data={
-        'csrf': csrf, 'original': '', 'key': 'bad', 'url': ['nosuchservice://x'],
-        'tags': [''], 'options': ['{}'], 'title_template': '$subject',
-        'body_template': '$body', 'body_format': '', 'extra': ''})
+    res = client.post(
+        '/recipients/save',
+        data={
+            'csrf': csrf,
+            'original': '',
+            'key': 'bad',
+            'url': ['nosuchservice://x'],
+            'tags': [''],
+            'options': ['{}'],
+            'title_template': '$subject',
+            'body_template': '$body',
+            'body_format': '',
+            'extra': '',
+        },
+    )
     assert res.status_code == 400
     assert 'does not recognise' in res.text
     assert not (tmp_path / 'config' / 'mailrise.conf').exists()
@@ -121,24 +156,48 @@ def test_server_and_logins(client: TestClient, tmp_path: Path) -> None:
     csrf = _login(client)
     (tmp_path / 'config').mkdir()
     (tmp_path / 'config' / 'mailrise.conf').write_text(
-        'configs:\n  a:\n    urls: [json://localhost]\n')
-    res = client.post('/server', data={
-        'csrf': csrf, 'listen_host': '', 'listen_port': '2525', 'tls_mode': 'starttls',
-        'tls_certfile': '/certs/a.pem', 'tls_keyfile': '/certs/a.key',
-        'smtp_hostname': 'mail.example.com', 'import_code': ''})
+        'configs:\n  a:\n    urls: [json://localhost]\n'
+    )
+    res = client.post(
+        '/server',
+        data={
+            'csrf': csrf,
+            'listen_host': '',
+            'listen_port': '2525',
+            'tls_mode': 'starttls',
+            'tls_certfile': '/certs/a.pem',
+            'tls_keyfile': '/certs/a.key',
+            'smtp_hostname': 'mail.example.com',
+            'import_code': '',
+        },
+    )
     assert res.status_code == 200, res.text
-    res = client.post('/logins', data={'csrf': csrf, 'action': 'save',
-                                       'username': 'dev', 'password': 'pw'})
+    res = client.post(
+        '/logins',
+        data={'csrf': csrf, 'action': 'save', 'username': 'dev', 'password': 'pw'},
+    )
     assert res.status_code == 200
     doc = MailriseFile.from_text((tmp_path / 'config' / 'mailrise.conf').read_text())
     assert doc.data['listen'] == {'port': 2525}
-    assert doc.data['tls'] == {'mode': 'starttls', 'certfile': '/certs/a.pem',
-                               'keyfile': '/certs/a.key'}
-    assert doc.data['smtp'] == {'hostname': 'mail.example.com',
-                                'auth': {'basic': {'dev': 'pw'}}}
+    assert doc.data['tls'] == {
+        'mode': 'starttls',
+        'certfile': '/certs/a.pem',
+        'keyfile': '/certs/a.key',
+    }
+    assert doc.data['smtp'] == {
+        'hostname': 'mail.example.com',
+        'auth': {'basic': {'dev': 'pw'}},
+    }
     # TLS without a key is refused.
-    res = client.post('/server', data={'csrf': csrf, 'tls_mode': 'onconnect',
-                                       'tls_certfile': '', 'tls_keyfile': ''})
+    res = client.post(
+        '/server',
+        data={
+            'csrf': csrf,
+            'tls_mode': 'onconnect',
+            'tls_certfile': '',
+            'tls_keyfile': '',
+        },
+    )
     assert res.status_code == 400
 
 
@@ -151,13 +210,17 @@ def test_raw_yaml_backups_and_restore(client: TestClient, tmp_path: Path) -> Non
         res = client.post('/yaml', data={'csrf': csrf, 'action': 'save', 'text': text})
         assert res.status_code == 200
     assert (tmp_path / 'config' / 'mailrise.conf').read_text() == second
-    res = client.post('/yaml', data={'csrf': csrf, 'action': 'save', 'text': 'configs: 3'})
+    res = client.post(
+        '/yaml', data={'csrf': csrf, 'action': 'save', 'text': 'configs: 3'}
+    )
     assert res.status_code == 400
     backups = sorted((tmp_path / 'data' / 'backups').iterdir())
     assert len(backups) == 1 and backups[0].read_text() == first
     client.post('/backups/restore', data={'csrf': csrf, 'name': backups[0].name})
     assert (tmp_path / 'config' / 'mailrise.conf').read_text() == first
-    res = client.post('/backups/restore', data={'csrf': csrf, 'name': '../../etc/passwd'})
+    res = client.post(
+        '/backups/restore', data={'csrf': csrf, 'name': '../../etc/passwd'}
+    )
     assert res.status_code == 200
 
 
@@ -166,8 +229,11 @@ def test_services_api(client: TestClient) -> None:
     csrf = _login(client)
     services = client.get('/api/services').json()['services']
     assert any(s['name'] == 'Discord' for s in services)
-    res = client.post('/api/check-url', json={'url': 'json://localhost'},
-                      headers={'X-CSRF-Token': csrf})
+    res = client.post(
+        '/api/check-url',
+        json={'url': 'json://localhost'},
+        headers={'X-CSRF-Token': csrf},
+    )
     assert res.json()['ok']
     res = client.post('/api/check-url', json={'url': 'json://localhost'})
     assert res.status_code == 403
@@ -180,8 +246,13 @@ def test_setup_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     with TestClient(create_app(settings)) as client:
         page = client.get('/')
         assert 'setup token' in page.text.lower()
-        data = {'csrf': _csrf(page.text), 'token': 'wrong', 'username': 'me',
-                'password': PASSWORD, 'confirm': PASSWORD}
+        data = {
+            'csrf': _csrf(page.text),
+            'token': 'wrong',
+            'username': 'me',
+            'password': PASSWORD,
+            'confirm': PASSWORD,
+        }
         assert client.post('/setup', data=data).status_code == 400
         data['token'] = (tmp_path / 'data' / 'setup-token').read_text()
         res = client.post('/setup', data=data)
@@ -193,7 +264,8 @@ def test_preserves_unknown_url_options() -> None:
     """Per-URL Apprise options that the form doesn't show survive a save."""
     doc = MailriseFile.from_text(
         'configs:\n  a:\n    urls:\n      - json://localhost:\n          - tag: x\n'
-        '            format: html\n')
+        '            format: html\n'
+    )
     doc.set_recipients(doc.recipients())
     node = doc.data['configs']['a']['urls'][0]
     assert node == {'json://localhost': [{'format': 'html', 'tag': 'x'}]}

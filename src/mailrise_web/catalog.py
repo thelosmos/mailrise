@@ -10,8 +10,21 @@ import typing as typ
 from functools import lru_cache
 
 # Arguments every service accepts; the builder lists them separately.
-_COMMON_ARGS = {'verify', 'rto', 'cto', 'overflow', 'format', 'emojis', 'store',
-                'tz', 'retry', 'wait', 'optional', 'cto', 'redirect'}
+_COMMON_ARGS = {
+    'verify',
+    'rto',
+    'cto',
+    'overflow',
+    'format',
+    'emojis',
+    'store',
+    'tz',
+    'retry',
+    'wait',
+    'optional',
+    'cto',
+    'redirect',
+}
 
 
 def _values(raw: typ.Any) -> list[str]:
@@ -21,7 +34,7 @@ def _values(raw: typ.Any) -> list[str]:
         # Apprise sometimes renders sets as "frozenset({...})".
         text = raw.strip()
         if text.startswith('frozenset(') and text.endswith(')'):
-            text = text[len('frozenset('):-1]
+            text = text[len('frozenset(') : -1]
         try:
             parsed = ast.literal_eval(text)
         except (ValueError, SyntaxError):
@@ -57,24 +70,39 @@ def services() -> list[dict[str, typ.Any]]:
         if not schema.get('enabled', True):
             continue
         info = schema.get('details', {})
-        tokens = {k: v for k, v in info.get('tokens', {}).items()
-                  if isinstance(v, dict) and 'alias_of' not in v}
-        args = {k: v for k, v in info.get('args', {}).items()
-                if isinstance(v, dict) and 'alias_of' not in v}
-        protocols = list(schema.get('protocols') or ()) + \
-            list(schema.get('secure_protocols') or ())
-        out.append({
-            'id': (protocols[0] if protocols else str(schema.get('service_name'))).lower(),
-            'name': str(schema.get('service_name')),
-            'service_url': schema.get('service_url') or '',
-            'setup_url': schema.get('setup_url') or '',
-            'protocols': [str(p) for p in protocols],
-            'attachments': bool(schema.get('attachment_support', False)),
-            'templates': [str(t) for t in info.get('templates', [])],
-            'tokens': [_field(k, v) for k, v in tokens.items()],
-            'args': [_field(k, v) for k, v in args.items() if k not in _COMMON_ARGS],
-            'common_args': [_field(k, v) for k, v in args.items() if k in _COMMON_ARGS],
-        })
+        tokens = {
+            k: v
+            for k, v in info.get('tokens', {}).items()
+            if isinstance(v, dict) and 'alias_of' not in v
+        }
+        args = {
+            k: v
+            for k, v in info.get('args', {}).items()
+            if isinstance(v, dict) and 'alias_of' not in v
+        }
+        protocols = list(schema.get('protocols') or ()) + list(
+            schema.get('secure_protocols') or ()
+        )
+        out.append(
+            {
+                'id': (
+                    protocols[0] if protocols else str(schema.get('service_name'))
+                ).lower(),
+                'name': str(schema.get('service_name')),
+                'service_url': schema.get('service_url') or '',
+                'setup_url': schema.get('setup_url') or '',
+                'protocols': [str(p) for p in protocols],
+                'attachments': bool(schema.get('attachment_support', False)),
+                'templates': [str(t) for t in info.get('templates', [])],
+                'tokens': [_field(k, v) for k, v in tokens.items()],
+                'args': [
+                    _field(k, v) for k, v in args.items() if k not in _COMMON_ARGS
+                ],
+                'common_args': [
+                    _field(k, v) for k, v in args.items() if k in _COMMON_ARGS
+                ],
+            }
+        )
     out.sort(key=lambda s: str(s['name']).lower())
     return out
 
@@ -82,4 +110,5 @@ def services() -> list[dict[str, typ.Any]]:
 def apprise_version() -> str:
     """The installed Apprise version."""
     import apprise  # pylint: disable=import-outside-toplevel
+
     return str(getattr(apprise, '__version__', 'unknown'))

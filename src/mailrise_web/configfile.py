@@ -35,6 +35,7 @@ DEFAULT_BODY = '$body'
 @dataclass(frozen=True)
 class EnvVar:
     """An `!env_var NAME [default]` value, kept unresolved."""
+
     name: str
     default: typ.Optional[str] = None
 
@@ -74,8 +75,11 @@ class _Dumper(yaml.SafeDumper):  # pylint: disable=too-many-ancestors
         if event.tag == '!env_var':
             if self.analysis is None:
                 self.analysis = self.analyze_scalar(event.value)
-            if self.analysis.allow_block_plain and not self.analysis.multiline \
-                    and not self.flow_level:
+            if (
+                self.analysis.allow_block_plain
+                and not self.analysis.multiline
+                and not self.flow_level
+            ):
                 return ''
         return super().choose_scalar_style()
 
@@ -106,8 +110,14 @@ def parse_yaml(text: str) -> typ.Any:
 
 def dump_yaml(data: typ.Any) -> str:
     """Serialize to YAML, writing EnvVar values back as `!env_var` tags."""
-    return yaml.dump(data, Dumper=_Dumper, sort_keys=False, default_flow_style=False,
-                     allow_unicode=True, width=1000)
+    return yaml.dump(
+        data,
+        Dumper=_Dumper,
+        sort_keys=False,
+        default_flow_style=False,
+        allow_unicode=True,
+        width=1000,
+    )
 
 
 def from_field(text: str) -> typ.Any:
@@ -124,6 +134,7 @@ def to_field(value: typ.Any) -> str:
 
 # ---- Recipients ----
 
+
 @dataclass
 class UrlEntry:
     """One Apprise URL of a recipient.
@@ -133,6 +144,7 @@ class UrlEntry:
         tags: Apprise tags for this URL.
         options: Other per-URL Apprise options, kept as they were.
     """
+
     url: typ.Any
     tags: list[str] = field(default_factory=list)
     options: dict[str, typ.Any] = field(default_factory=dict)
@@ -159,6 +171,7 @@ class Recipient:
         body_format: '', 'text', 'html' or 'markdown'.
         extra: Other Apprise YAML keys (version, tag, asset, include...).
     """
+
     key: str
     urls: list[UrlEntry] = field(default_factory=list)
     title_template: str = DEFAULT_TITLE
@@ -243,6 +256,7 @@ def _parse_url_item(item: typ.Any) -> list[UrlEntry]:
 
 # ---- The whole file ----
 
+
 class MailriseFile:
     """An editable Mailrise configuration document."""
 
@@ -289,7 +303,9 @@ class MailriseFile:
         return {
             'listen_host': to_field(listen.get('host')),
             'listen_port': to_field(listen.get('port')),
-            'tls_mode': str(mode).lower() if not isinstance(mode, EnvVar) else str(mode),
+            'tls_mode': (
+                str(mode).lower() if not isinstance(mode, EnvVar) else str(mode)
+            ),
             'tls_certfile': to_field(tls.get('certfile')),
             'tls_keyfile': to_field(tls.get('keyfile')),
             'smtp_hostname': to_field(smtp.get('hostname')),
@@ -349,7 +365,9 @@ class MailriseFile:
     def set_logins(self, logins: dict[str, typ.Any]) -> None:
         """Replace the SMTP basic auth logins."""
         smtp = self._section('smtp')
-        auth: dict[str, typ.Any] = smtp['auth'] if isinstance(smtp.get('auth'), dict) else {}
+        auth: dict[str, typ.Any] = (
+            smtp['auth'] if isinstance(smtp.get('auth'), dict) else {}
+        )
         if logins:
             auth['basic'] = logins
         else:
@@ -374,7 +392,9 @@ def _resolve_placeholders(data: typ.Any) -> typ.Any:
     if isinstance(data, EnvVar):
         return data.placeholder()
     if isinstance(data, dict):
-        return {_resolve_placeholders(k): _resolve_placeholders(v) for k, v in data.items()}
+        return {
+            _resolve_placeholders(k): _resolve_placeholders(v) for k, v in data.items()
+        }
     if isinstance(data, list):
         return [_resolve_placeholders(v) for v in data]
     return data
@@ -392,9 +412,11 @@ def _contains_env(data: typ.Any) -> bool:
 
 # ---- Validation ----
 
+
 @dataclass
 class ValidationResult:
     """The outcome of checking a config file."""
+
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -431,7 +453,8 @@ def validate_text(text: str) -> ValidationResult:
     if data.get('import_code'):
         result.warnings.append(
             'import_code is set. Custom Python code is not run by the web interface, '
-            'so a custom router or authenticator is not checked here.')
+            'so a custom router or authenticator is not checked here.'
+        )
         data.pop('import_code')
         if not data.get('configs'):
             # A custom router may handle everything; give the loader a stand-in.
@@ -439,7 +462,8 @@ def validate_text(text: str) -> ValidationResult:
     if _contains_env(data):
         result.warnings.append(
             'Some values come from environment variables. They are checked with their '
-            'defaults or placeholders, not the values Mailrise will see.')
+            'defaults or placeholders, not the values Mailrise will see.'
+        )
     resolved = _resolve_placeholders(data)
 
     _check_with_mailrise(resolved, result)
@@ -475,21 +499,27 @@ def _check_with_mailrise(data: dict[str, typ.Any], result: ValidationResult) -> 
 def _check_recipient(recipient: Recipient, result: ValidationResult) -> None:
     import apprise  # pylint: disable=import-outside-toplevel
 
-    if not recipient.urls and 'urls' not in recipient.extra \
-            and 'include' not in recipient.extra:
+    if (
+        not recipient.urls
+        and 'urls' not in recipient.extra
+        and 'include' not in recipient.extra
+    ):
         result.errors.append(f'{recipient.key}: add at least one Apprise URL.')
     for entry in recipient.urls:
         if isinstance(entry.url, EnvVar):
             continue
         if apprise.Apprise.instantiate(entry.url, suppress_exceptions=True) is None:
             result.errors.append(
-                f'{recipient.key}: Apprise does not recognise the URL "{redact(entry.url)}".')
+                f'{recipient.key}: Apprise does not recognise the URL '
+                f'"{redact(entry.url)}".'
+            )
     for name in (recipient.title_template, recipient.body_template):
         for var in re.findall(r'\$\{?([A-Za-z_]\w*)', name):
             if var not in TEMPLATE_VARS:
                 result.warnings.append(
                     f'{recipient.key}: ${var} is not a Mailrise template variable '
-                    'and will be left as is.')
+                    'and will be left as is.'
+                )
 
 
 def redact(url: str) -> str:
@@ -498,6 +528,7 @@ def redact(url: str) -> str:
 
 
 # ---- Storage ----
+
 
 class ConfigStore:
     """Reads and atomically writes the config file, keeping backups."""
@@ -544,8 +575,9 @@ class ConfigStore:
         if self.path.exists():
             mode = self.path.stat().st_mode & 0o777
         try:
-            fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix='.mailrise-',
-                                       suffix='.tmp')
+            fd, tmp = tempfile.mkstemp(
+                dir=self.path.parent, prefix='.mailrise-', suffix='.tmp'
+            )
         except OSError:
             # The folder is not writable (e.g. a single bind-mounted file).
             self._write_in_place(text)
@@ -583,5 +615,5 @@ class ConfigStore:
         return None
 
     def _prune(self) -> None:
-        for path in self.backups()[self.keep:]:
+        for path in self.backups()[self.keep :]:
             path.unlink(missing_ok=True)

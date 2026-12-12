@@ -15,7 +15,7 @@ What it does
   the Apprise URLs and their
   tags, the title and body templates, the body format, and any other Apprise
   YAML keys. "Add a service" opens a guided form for any of the services your
-  installed Apprise supports (about 200), with every field and option Apprise
+  installed Apprise supports (more than 100), with every field and option Apprise
   lists for it. "Edit" opens an existing URL back into the same form. URLs are
   built and checked by Apprise itself, so what you save is always valid. "Send test notification" sends straight through Apprise.
   Below the recipient list, "Which recipient gets a message?" tries an

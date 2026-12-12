@@ -19,6 +19,11 @@ the old names stop working, except for the old ``mailrise.xyz`` domain. See
 - Plain recipient names now default to ``@msgflock.local``; mail to
   ``@mailrise.xyz`` still reaches the same recipients
 - Web interface cookies were renamed, so everyone signs in once more
+- Web interface: **Messages** page with a log of incoming emails and Apprise
+  API requests, the recipient each address went to and the result of every
+  service (with Apprise's reason for failures); per-recipient hit counters on
+  the Recipients page. Kept in ``/data/activity.sqlite3`` (7 days or 5,000
+  messages by default); ``MSGFLOCK_WEB_MESSAGE_LOG=off`` turns it off
 
 The changes below came before the rename, in the thelosmos/mailrise fork.
 

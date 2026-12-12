@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Messages{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>Messages</h1>
+  <label class="switch"><input type="checkbox" id="auto-refresh"> Refresh every 5 seconds</label>
+</div>
+<p class="muted">Every email and Apprise API request MsgFlock received, which recipient took it and what each service answered. Kept for {{ log_settings.retention_days }} day{{ '' if log_settings.retention_days == 1 else 's' }} or {{ '{:,}'.format(log_settings.max_messages) }} messages, whichever comes first ({{ '{:,}'.format(stored) }} stored now).</p>
+
+<div class="stats" aria-label="Last 24 hours">
+  <div class="stat"><span class="big">{{ last_day.total }}</span><span class="muted">received in 24 h</span></div>
+  <div class="stat"><span class="big ok">{{ last_day.get('delivered', 0) }}</span><span class="muted">delivered</span></div>
+  <a class="stat" href="/messages?status=problems"><span class="big bad">{{ last_day.get('failed', 0) + last_day.get('partial', 0) }}</span><span class="muted">failed or partly failed</span></a>
+  <a class="stat" href="/messages?status=no_route"><span class="big warn">{{ last_day.get('no_route', 0) + last_day.get('rejected', 0) }}</span><span class="muted">refused or no recipient</span></a>
+</div>
+
+<form method="get" action="/messages" class="filters card">
+  <label>Show
+    <select name="status">
+      <option value="">All messages</option>
+      <option value="problems" {% if filters.status == 'problems' %}selected{% endif %}>Anything not delivered</option>
+      {% for value, label in statuses.items() %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Input
+    <select name="input">
+      <option value="">Both</option>
+      <option value="smtp" {% if filters.input == 'smtp' %}selected{% endif %}>SMTP</option>
+      <option value="api" {% if filters.input == 'api' %}selected{% endif %}>Apprise API</option>
+    </select>
+  </label>
+  <label>Recipient <input name="rule" value="{{ filters.rule }}" placeholder="any"></label>
+  <label class="grow">Search <input name="q" value="{{ filters.q }}" placeholder="subject, sender, address or login"></label>
+  <button>Filter</button>
+  {% if filters.values()|select|list %}<a class="button" href="/messages">Clear filters</a>{% endif %}
+</form>
+
+<div id="message-list" data-src="/messages?{{ query_string }}{{ '&' if query_string else '' }}fragment=1"{% if paged %} data-paged="1"{% endif %}>
+{% include "_messages.html" %}
+</div>
+
+{% if can_edit %}
+<section class="card" id="log-settings">
+  <h2>Log settings</h2>
+  <form method="post" action="/messages/settings">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+      <label>Keep messages for (days) <input type="number" name="retention_days" min="1" max="365" value="{{ log_settings.retention_days }}" required></label>
+      <label>Keep at most (messages) <input type="number" name="max_messages" min="100" max="1000000" value="{{ log_settings.max_messages }}" required></label>
+    </div>
+    <label class="option"><input type="checkbox" name="store_preview" value="1" {% if log_settings.store_preview %}checked{% endif %}> Keep the first {{ 200 }} characters of each message body (shown to editors and admins only)</label>
+    <div class="actions"><button class="primary">Save</button></div>
+  </form>
+  <form method="post" action="/messages/clear" data-confirm="Delete every message in the log? Recipient counters are kept." class="actions">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger">Clear the log</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

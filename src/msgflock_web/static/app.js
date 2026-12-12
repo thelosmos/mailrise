@@ -28,6 +28,54 @@
     });
   });
 
+  // Show logged times in the browser's time zone.
+  function localTimes(root) {
+    root.querySelectorAll('time[datetime]').forEach((el) => {
+      const date = new Date(el.getAttribute('datetime'));
+      if (Number.isNaN(date.getTime())) return;
+      el.title = el.textContent;
+      el.textContent = date.toLocaleString(undefined, {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+      });
+    });
+  }
+  localTimes(document);
+
+  // Message log: refresh the list every 5 seconds while the switch is on,
+  // keeping open entries open. The choice is remembered in this browser.
+  const logList = document.getElementById('message-list');
+  const auto = document.getElementById('auto-refresh');
+  if (logList && auto) {
+    let timer = null;
+    const refresh = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(logList.dataset.src, { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const open = new Set([...logList.querySelectorAll('details[open]')].map((d) => d.id));
+        const holder = document.createElement('div');
+        holder.innerHTML = await res.text();
+        holder.querySelectorAll('details').forEach((d) => { if (open.has(d.id)) d.open = true; });
+        localTimes(holder);
+        logList.replaceChildren(...holder.childNodes);
+      } catch (e) { /* try again next time */ }
+    };
+    const apply = () => {
+      clearInterval(timer);
+      timer = auto.checked ? setInterval(refresh, 5000) : null;
+      try { localStorage.setItem('msgflock-auto-refresh', auto.checked ? '1' : '0'); } catch (e) { /* ignore */ }
+    };
+    if (logList.dataset.paged) {
+      auto.disabled = true;
+      auto.parentElement.title = 'Auto refresh only works on the newest messages';
+    } else {
+      try { auto.checked = localStorage.getItem('msgflock-auto-refresh') === '1'; } catch (e) { /* ignore */ }
+      auto.addEventListener('change', () => { apply(); if (auto.checked) refresh(); });
+      apply();
+    }
+  }
+
   const rows = document.getElementById('url-rows');
   // Viewers get a disabled form: no URL checks or builder for them.
   if (!rows || rows.closest('fieldset[disabled]')) return;

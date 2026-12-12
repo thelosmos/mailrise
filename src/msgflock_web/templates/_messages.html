@@ -1,0 +1,49 @@
+{% set outcome_labels = {'unknown': 'no recipient has this address', 'no_match': "no recipient's conditions match", 'invalid': 'not a valid address'} %}
+{% for m in messages %}
+<details class="msg status-{{ m.status }}" id="m{{ m.id }}">
+  <summary>
+    <time datetime="{{ m.ts|iso }}">{{ m.ts|when }}</time>
+    <span class="pill {{ m.status }}">{{ statuses.get(m.status, m.status) }}</span>
+    <span class="input">{{ 'SMTP' if m.input == 'smtp' else 'API' }}</span>
+    <span class="subject">{{ m.subject or '(no subject)' }}</span>
+    <span class="muted to">{{ m.recipients|join(', ') }}</span>
+  </summary>
+  <div class="msg-body">
+    <dl>
+      <dt>From</dt><dd>{{ m.sender or '—' }}</dd>
+      <dt>To</dt><dd>{{ m.recipients|join(', ') or '—' }}</dd>
+      <dt>Arrived through</dt><dd>{{ 'SMTP' if m.input == 'smtp' else 'Apprise API' }} from {{ m.client or 'unknown' }}{% if m.login %}, login <code>{{ m.login }}</code>{% else %}, no login{% endif %}</dd>
+      <dt>Size</dt><dd>{{ m.size|kb }}{% if m.attachments %}, attachments: {% for name, size in m.attachments %}{{ name or 'unnamed' }} ({{ size|kb }}){% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</dd>
+      <dt>Reply</dt><dd><code>{{ m.response }}</code> after {{ m.ms }} ms</dd>
+      {% if show_preview and m.preview %}<dt>Body</dt><dd class="preview">{{ m.preview }}</dd>{% endif %}
+    </dl>
+    {% if m.routes %}
+    <h3>Routing</h3>
+    <ul class="plain routes">
+      {% for address, rule, outcome in m.routes %}
+      <li>{{ address }}: {% if outcome == 'matched' %}<span class="check ok">went to <a href="/recipients/edit?key={{ rule|urlencode }}">{{ rule }}</a></span>{% else %}<span class="check bad">{{ outcome_labels.get(outcome, outcome) }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if m.deliveries %}
+    <h3>Services</h3>
+    <table class="deliveries">
+      <thead><tr><th>Recipient</th><th>Service</th><th>Result</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for d in m.deliveries %}
+      <tr>
+        <td>{{ d.rule or '—' }}</td>
+        <td>{{ d.service }}<br><code class="url muted">{{ d.target }}</code></td>
+        <td>{% if d.ok %}<span class="check ok">✓ Sent</span>{% else %}<span class="check bad">✕ Failed</span>{% if d.error %}<br><span class="error-text">{{ d.error }}</span>{% endif %}{% endif %}</td>
+        <td class="nowrap">{{ d.ms }} ms</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </div>
+</details>
+{% else %}
+<p class="card muted">{% if filters.values()|select|list or paged %}No messages match.{% else %}No messages yet. They show up here as soon as MsgFlock receives an email or an Apprise API request.{% endif %}</p>
+{% endfor %}
+{% if older %}<p class="actions"><a class="button" href="/messages?{{ query_string }}{{ '&' if query_string else '' }}before={{ older }}">Older messages</a></p>{% endif %}

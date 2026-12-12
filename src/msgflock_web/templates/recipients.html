@@ -4,7 +4,7 @@
 <div class="heading"><h1>Recipients</h1>{% if can_edit %}<a class="button primary" href="/recipients/new">Add a recipient</a>{% endif %}</div>
 <p class="muted">Each recipient is an email address. Mail sent to it becomes a notification on its Apprise URLs. Add <code>.info</code>, <code>.success</code>, <code>.warning</code> or <code>.failure</code> to the name part to set the notification type (for example <code>alerts.failure@msgflock.local</code>). Names with wildcards (<code>*</code>, <code>?</code>) match many addresses. MsgFlock uses the first recipient in this list whose address fits and whose conditions (input, login, sender, subject), if any, match.</p>
 <table class="card">
-  <thead><tr><th>Order</th><th>Address</th><th>Notifies</th><th></th></tr></thead>
+  <thead><tr><th>Order</th><th>Address</th><th>Notifies</th>{% if counters is not none %}<th>Used</th>{% endif %}<th></th></tr></thead>
   <tbody>
   {% for r in recipients %}
   <tr>
@@ -16,15 +16,38 @@
     </td>
     <td><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a>{% if r.match_from %}<br><span class="muted">from {{ r.match_from|join(', ') }}</span>{% endif %}{% if r.match_subject %}<br><span class="muted">subject {{ r.match_subject|join(', ') }}</span>{% endif %}{% if r.match_input %}<br><span class="muted">only via {{ r.match_input|map('replace', 'smtp', 'SMTP')|map('replace', 'api', 'Apprise API')|join(', ') }}</span>{% endif %}{% if r.match_login %}<br><span class="muted">login {{ r.match_login|join(', ') }}</span>{% endif %}</td>
     <td>{% for u in r.urls %}<code class="url">{{ redact(u.url) }}</code>{% if u.tags %} <span class="tag">{{ u.tags|join(', ') }}</span>{% endif %}<br>{% endfor %}{% if r.extra %}<span class="muted">+ extra Apprise settings</span>{% endif %}</td>
+    {% if counters is not none %}{% set c = counters.get(r.key) %}
+    <td class="hits">{% include "_counter.html" %}</td>{% endif %}
     <td>
       {% if can_edit %}<form method="post" action="/recipients/delete" data-confirm="Delete the recipient {{ r.key }}?"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ r.key }}"><button class="danger small">Delete</button></form>{% endif %}
     </td>
   </tr>
   {% else %}
-  <tr><td colspan="4" class="muted">No recipients yet.</td></tr>
+  <tr><td colspan="5" class="muted">No recipients yet.</td></tr>
   {% endfor %}
   </tbody>
 </table>
+
+{% if counters is not none %}
+{% set keys = recipients|map(attribute='key')|list %}
+{% set others = counters.values()|rejectattr('rule', 'in', keys)|rejectattr('rule', 'in', special_counters)|list %}
+<section class="card" id="counters">
+  <div class="heading"><h2>Messages no recipient took</h2>
+  {% if can_edit and counters %}<form method="post" action="/counters/reset" data-confirm="Reset the counters of every recipient?"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="small">Reset all counters</button></form>{% endif %}</div>
+  <p class="muted">Counters keep going across restarts until you reset them. Each address of a message counts once. <a href="/messages">Open the message log</a> to see the messages themselves.</p>
+  <table class="counters">
+    <tbody>
+    {% for name, label in [(special_counters[0], 'Address fits no recipient'), (special_counters[1], "Address fits, but no recipient's conditions match"), (special_counters[2], 'Not a valid address')] %}
+    {% set c = counters.get(name) %}
+    <tr><td>{{ label }}</td><td class="hits">{% if c %}{{ c.hits }} time{{ '' if c.hits == 1 else 's' }}, last <time datetime="{{ c.last_hit|iso }}">{{ c.last_hit|when }}</time>{% if can_edit %} <form method="post" action="/counters/reset" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rule" value="{{ name }}"><button class="link small" title="Reset this counter">Reset</button></form>{% endif %}{% else %}<span class="muted">never</span>{% endif %}</td></tr>
+    {% endfor %}
+    {% for c in others %}
+    <tr><td><code>{{ c.rule }}</code> <span class="muted">(no longer in the configuration)</span></td><td class="hits">{% include "_counter.html" %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
 
 <section class="card" id="route-test">
   <h2>Which recipient gets a message?</h2>

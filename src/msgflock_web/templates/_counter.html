@@ -1,0 +1,5 @@
+{% if c %}<a href="/messages?rule={{ c.rule|urlencode }}" title="Counted since {{ c.since|when }}">{{ c.hits }} message{{ '' if c.hits == 1 else 's' }}</a>
+<br><span class="muted">last <time datetime="{{ c.last_hit|iso }}">{{ c.last_hit|when }}</time></span>
+{% if c.failed %}<br><span class="check bad">{{ c.failed }} with a failed service</span>{% endif %}
+{% if can_edit %}<br><form method="post" action="/counters/reset" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rule" value="{{ c.rule }}"><button class="link small" title="Reset this counter">Reset</button></form>{% endif %}
+{% else %}<span class="muted">never</span>{% endif %}

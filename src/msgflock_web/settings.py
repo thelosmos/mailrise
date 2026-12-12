@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 
 def _env(name: str, default: str = '') -> str:
@@ -48,6 +49,14 @@ class Settings:
     forwarded_allow_ips: str
     smtp_host: str
     backups: int
+
+    @property
+    def activity_path(self) -> Optional[Path]:
+        """Where the message log and recipient counters are kept, or None if
+        MSGFLOCK_WEB_MESSAGE_LOG=off turned them off."""
+        if _env('MSGFLOCK_WEB_MESSAGE_LOG').lower() in ('0', 'off', 'false', 'no'):
+            return None
+        return self.data_dir / 'activity.sqlite3'
 
     @property
     def secure_cookies(self) -> bool:

@@ -295,6 +295,14 @@ def main(args: list[str]) -> None:
         settings = Settings(**{**settings.__dict__,
                                'config_path': Path(os.path.abspath(pargs.config))})
         assert reloader is not None
+        if settings.activity_path is not None:
+            # pylint: disable-next=import-outside-toplevel
+            from msgflock import activity
+            try:
+                activity.configure(activity.open_log(settings.activity_path))
+            except Exception:  # pylint: disable=broad-except
+                _logger.exception('Could not open the message log at %s',
+                                  settings.activity_path)
         web_server = start_embedded(eloop, settings, on_saved=reloader.reload)
 
     def clean_exit():

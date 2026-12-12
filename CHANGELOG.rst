@@ -16,6 +16,10 @@ the old names stop working, except for the old ``mailrise.xyz`` domain. See
 - BREAKING: images ``ghcr.io/thelosmos/msgflock`` and ``thelosmos/msgflock``;
   default config file ``msgflock.conf``; container user ``msgflock`` (still uid
   999)
+- Docker: the image now reads ``/config/msgflock.conf`` by default (it was
+  ``/etc/msgflock.conf``), so mounting a folder at ``/config`` is enough. A
+  single file mounted at ``/etc/msgflock.conf`` is still used when
+  ``/config/msgflock.conf`` doesn't exist
 - Plain recipient names now default to ``@msgflock.local``; mail to
   ``@mailrise.xyz`` still reaches the same recipients
 - Web interface cookies were renamed, so everyone signs in once more

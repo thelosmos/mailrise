@@ -24,4 +24,6 @@ ENV PATH=/home/msgflock/.local/bin/:$PATH
 EXPOSE 8025 8443 8000
 ENV MSGFLOCK_WEB_DATA=/data
 ENTRYPOINT ["msgflock-entrypoint"]
-CMD ["/etc/msgflock.conf"]
+# The configuration file. Mount a folder at /config; a single file mounted at
+# /etc/msgflock.conf (the old default) is still found by the entrypoint.
+CMD ["/config/msgflock.conf"]

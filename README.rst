@@ -158,16 +158,19 @@ mounts a *folder* at ``/config`` for the configuration file and another at
 ``/data`` for the web interface's login, certificate and backups.
 
 Without the web interface, you can still run the image with a hand-written
-configuration file, as with the original Mailrise::
+configuration file, as with the original Mailrise. Put ``msgflock.conf`` in a
+folder and mount that folder at ``/config``::
 
     docker run -d --name msgflock -p 8025:8025 \
       -v /path/to/config:/config \
-      ghcr.io/thelosmos/msgflock /config/msgflock.conf
+      ghcr.io/thelosmos/msgflock
 
-Mount a folder rather than a single file: editors and the web interface replace
-the file when they save, which a single-file bind mount does not pick up. If you
-mount a single file at ``/etc/msgflock.conf`` (the image's default path), it
-must be a *file*, not a directory, and it cannot override anything else in /etc.
+The image reads ``/config/msgflock.conf`` by default; give another path as the
+container's command to use a different file. Mount a folder rather than a
+single file: editors and the web interface replace the file when they save,
+which a single-file bind mount does not pick up. Older setups that mount a
+single file at ``/etc/msgflock.conf`` still work: when
+``/config/msgflock.conf`` doesn't exist, the image uses that file instead.
 
 MsgFlock runs as a non-root user (uid and gid 999). The container starts as
 root only long enough to give ``/data``, ``/config`` and the configuration file
@@ -522,7 +525,7 @@ docker-compose.yml:
       container_name: msgflock
       restart: unless-stopped
       volumes:
-        - ./msgflock.conf:/etc/msgflock.conf:ro
+        - ./config:/config:ro   # holds msgflock.conf
       labels:
         traefik.tcp.routers.msgflock.rule: "HostSNI(`*`)"
         traefik.tcp.routers.msgflock.tls: "true"

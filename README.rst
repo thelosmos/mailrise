@@ -1,73 +1,77 @@
-.. image:: https://raw.githubusercontent.com/thelosmos/mailrise/main/src/mailrise/asset/mailrise-logo.png
-  :alt: Mailrise logo
+.. image:: docs/logo/msgflock-wordmark-light-bg.svg#gh-light-mode-only
+  :alt: MsgFlock
+  :width: 320
+
+.. image:: docs/logo/msgflock-wordmark-dark-bg.svg#gh-dark-mode-only
+  :alt: MsgFlock
+  :width: 320
 
 
 ========
-mailrise
+msgflock
 ========
 
 
 An SMTP gateway for Apprise notifications, with a built-in web interface.
 
-.. |tests| image:: https://github.com/thelosmos/mailrise/actions/workflows/tests.yml/badge.svg
+.. |tests| image:: https://github.com/thelosmos/msgflock/actions/workflows/tests.yml/badge.svg
   :alt: Tests
-  :target: https://github.com/thelosmos/mailrise/actions/workflows/tests.yml
+  :target: https://github.com/thelosmos/msgflock/actions/workflows/tests.yml
 
-.. |commit| image:: https://badgen.net/github/last-commit/thelosmos/mailrise/main
+.. |commit| image:: https://badgen.net/github/last-commit/thelosmos/msgflock/main
   :alt: Last commit
 
-.. |ghcr| image:: https://img.shields.io/badge/image-ghcr.io%2Fthelosmos%2Fmailrise-blue
+.. |ghcr| image:: https://img.shields.io/badge/image-ghcr.io%2Fthelosmos%2Fmsgflock-blue
   :alt: Container image
-  :target: https://github.com/thelosmos/mailrise/pkgs/container/mailrise
+  :target: https://github.com/thelosmos/msgflock/pkgs/container/msgflock
 
 |tests| |commit| |ghcr|
 
-**New to Mailrise?** The `wiki <https://github.com/thelosmos/mailrise/wiki>`_
+**New to MsgFlock?** The `wiki <https://github.com/thelosmos/msgflock/wiki>`_
 has a step-by-step guide, from installation to your first notification, with
 examples for cameras, NAS devices and Home Assistant.
 
-About this fork
-===============
+About MsgFlock
+==============
 
-This is a maintained fork of `YoRyan/mailrise
-<https://github.com/YoRyan/mailrise>`_. It stays compatible with upstream
-configuration files and adds:
+MsgFlock started as a fork of `Mailrise <https://github.com/YoRyan/mailrise>`_
+by Ryan Young, and was renamed MsgFlock in version 2.0. It keeps Mailrise's
+MIT license and its credits, and adds:
 
 - **A web interface** for editing the whole configuration with forms, served
-  over HTTPS by the Mailrise process itself (still one container). It has
-  users with admin, editor and viewer roles, optional single sign-on
-  (OpenID Connect, or a proxy such as Authelia or Authentik), a guided form
-  for every Apprise service, test buttons, a YAML editor and automatic
-  backups.
+  over HTTPS by the MsgFlock process itself (still one container). It has a
+  login, a guided form for every Apprise service, test buttons, a YAML editor
+  and automatic backups.
 - **Configuration hot reload**: saved changes apply without a restart, from
   the web interface or a hand-edited file.
-- **An Apprise API input**: besides email, Mailrise can accept notifications
+- **An Apprise API input**: besides email, MsgFlock can accept notifications
   over HTTP the way an `Apprise API <https://github.com/caronc/apprise-api>`_
   server does, so Home Assistant, ``apprise://`` URLs and scripts can send to
   it.
-- **Routing conditions** (``mailrise.match``) to route messages to the same
+- **Routing conditions** (``msgflock.match``) to route messages to the same
   address differently by sender, subject, input (SMTP or the Apprise API) or
   the login or API token they were sent with.
 - **Current dependencies**: works with Apprise 1.4 up to 2.x, tested in CI on
   Python 3.10 to 3.14.
 - **A refreshed container image** on Python 3.14, published to
-  ``ghcr.io/thelosmos/mailrise``.
+  ``ghcr.io/thelosmos/msgflock``.
 
-See `CHANGELOG.rst <CHANGELOG.rst>`_ for the details.
+See `CHANGELOG.rst <CHANGELOG.rst>`_ for the details, and `Coming from
+Mailrise`_ if you are moving an existing setup over.
 
 Description
 ===========
 
-Mailrise is an SMTP server that converts the emails it receives into
+MsgFlock is an SMTP server that converts the emails it receives into
 `Apprise <https://github.com/caronc/apprise>`_ notifications.  The intended use
 case is as an email relay for a home lab or network. By accepting ordinary
-email, Mailrise enables Linux servers, Internet of Things devices, surveillance
+email, MsgFlock enables Linux servers, Internet of Things devices, surveillance
 systems, and outdated software to gain access to the full suite of 100+
 notification services supported by Apprise, from Matrix to Nextcloud to your
 desktop or mobile device.
 
-.. image:: https://raw.githubusercontent.com/thelosmos/mailrise/main/src/mailrise/asset/homelab-diagram.png
-  :alt: A block diagram demonstrating how Mailrise can accept emails from a
+.. image:: https://raw.githubusercontent.com/thelosmos/msgflock/main/src/msgflock/asset/homelab-diagram.png
+  :alt: A block diagram demonstrating how MsgFlock can accept emails from a
         variety of sources and produce notifications for a variety of services
 
 Compared to a conventional SMTP server, it's more secure, too: no more
@@ -80,13 +84,13 @@ replicating your Gmail password to each of your Linux boxes!
 
     -- `u/Sarcism <https://www.reddit.com/r/selfhosted/comments/wwx0ue/comment/ilnqhkf/>`_
 
-A Mailrise daemon is configured with a list of Apprise
+A MsgFlock daemon is configured with a list of Apprise
 `configuration files <https://github.com/caronc/apprise/wiki/config_yaml>`_.
 Email senders encode the name of the desired configuration file into the
-recipient address. Mailrise then constructs the resulting Apprise
+recipient address. MsgFlock then constructs the resulting Apprise
 notification(s) using the selected configuration.
 
-A minimalist Mailrise configuration, for example, might contain a single Apprise
+A minimalist MsgFlock configuration, for example, might contain a single Apprise
 configuration for Pushover::
 
     configs:
@@ -97,7 +101,7 @@ configuration for Pushover::
 And email senders would be able to select this configuration by using the
 recipient address::
 
-    pushover@mailrise.xyz
+    pushover@msgflock.local
 
 By appending ``.<type>`` to the username component of the address, it is also
 possible to specify one of the four Apprise
@@ -105,14 +109,14 @@ possible to specify one of the four Apprise
 which, if the service you selected supports it, will change the color of the
 icon of the resulting notification::
 
-    discord.failure@mailrise.xyz
+    discord.failure@msgflock.local
 
 Email attachments will also pass through to Apprise if the addressed
 notification service(s) support attachments.
 
-Mailrise was created by Ryan Young as the successor to
-`SMTP Translator <https://github.com/YoRyan/smtp-translator>`_, a previous
-project that articulated a similar concept but was designed solely for
+Mailrise, which MsgFlock is built on, was created by Ryan Young as the
+successor to `SMTP Translator <https://github.com/YoRyan/smtp-translator>`_, a
+previous project that articulated a similar concept but was designed solely for
 Pushover.
 
 
@@ -123,15 +127,15 @@ With Docker Compose, download `docker-compose.yml <docker-compose.yml>`_ and
 run::
 
     docker compose up -d
-    docker compose logs mailrise
+    docker compose logs msgflock
 
 The log prints a one-time **setup token**. Open ``https://<your-server>:8443``
 (accept the self-signed certificate warning), enter the token, create the admin
 account, then add a recipient under **Recipients**. Devices can now send email
-to ``<recipient>@mailrise.xyz`` through ``<your-server>:8025``.
+to ``<recipient>@msgflock.local`` through ``<your-server>:8025``.
 
 The wiki's `First-run setup
-<https://github.com/thelosmos/mailrise/wiki/First-run-setup>`_ page walks
+<https://github.com/thelosmos/msgflock/wiki/First-run-setup>`_ page walks
 through this one step at a time.
 
 
@@ -142,7 +146,7 @@ As a Docker container
 ---------------------
 
 The image is published to the GitHub Container Registry as
-``ghcr.io/thelosmos/mailrise``. The ``latest`` tag follows the main branch,
+``ghcr.io/thelosmos/msgflock``. The ``latest`` tag follows the main branch,
 and releases also get their version number and ``stable`` as tags. It
 contains the web interface and the Apprise API input.
 
@@ -151,15 +155,15 @@ mounts a *folder* at ``/config`` for the configuration file and another at
 ``/data`` for the web interface's login, certificate and backups.
 
 Without the web interface, you can still run the image with a hand-written
-configuration file, as with upstream Mailrise::
+configuration file, as with the original Mailrise::
 
-    docker run -d --name mailrise -p 8025:8025 \
+    docker run -d --name msgflock -p 8025:8025 \
       -v /path/to/config:/config \
-      ghcr.io/thelosmos/mailrise /config/mailrise.conf
+      ghcr.io/thelosmos/msgflock /config/msgflock.conf
 
 Mount a folder rather than a single file: editors and the web interface replace
 the file when they save, which a single-file bind mount does not pick up. If you
-mount a single file at ``/etc/mailrise.conf`` (the image's default path), it
+mount a single file at ``/etc/msgflock.conf`` (the image's default path), it
 must be a *file*, not a directory, and it cannot override anything else in /etc.
 
 The container runs as a non-root user (uid and gid 999). The mounted folders
@@ -170,53 +174,53 @@ Notes for NAS users
 
 Consumer NAS operating systems often conceal Docker's controls behind a GUI that
 is opaque and difficult to troubleshoot. There are some known gotchas when using
-Mailrise with one:
+MsgFlock with one:
 
 * Unraid can only pass through directories, not files. Pass through a folder to
   ``/config`` and set the container's command (post arguments) to
-  ``/config/mailrise.conf``. Never pass through your entire /etc directory;
+  ``/config/msgflock.conf``. Never pass through your entire /etc directory;
   that breaks Python inside the container.
-* TrueNAS SCALE runs containers as root by default. This breaks Mailrise, which
+* TrueNAS SCALE runs containers as root by default. This breaks MsgFlock, which
   is designed to run as a non-root container for enhanced security. Ensure the
   container is running as user ``999`` and group ``999``.
 
 Web interface
 -------------
 
-The web interface is off unless you set ``MAILRISE_WEB=1`` (or pass ``--web``).
-It is served by the Mailrise process itself on port 8443 over HTTPS, has users
-with roles and optional single sign-on, validates each change with Mailrise and
-Apprise before saving, and Mailrise applies saved changes without a restart.
-See `docs/web.rst <docs/web.rst>`_ for all of its settings, including running
-it behind a reverse proxy.
+The web interface is off unless you set ``MSGFLOCK_WEB=1`` (or pass ``--web``).
+It is served by the MsgFlock process itself on port 8443 over HTTPS, has a
+login, validates each change with MsgFlock and Apprise before saving, and
+MsgFlock applies saved changes without a restart. See `docs/web.rst
+<docs/web.rst>`_ for all of its settings, including running it behind a reverse
+proxy.
 
 With pip
 --------
 
-The `mailrise package on PyPI <https://pypi.org/project/mailrise/>`_ is the
-upstream release and does not include this fork's features. To install this
-fork, install it from GitHub (Python 3.10 or later, and ``git``, are needed)::
+MsgFlock is not on PyPI yet (the `mailrise package on PyPI
+<https://pypi.org/project/mailrise/>`_ is the original project, without
+MsgFlock's features). Install it from GitHub (Python 3.10 or later, and ``git``, are needed)::
 
-    pip install "mailrise[web] @ git+https://github.com/thelosmos/mailrise"
+    pip install "msgflock[web] @ git+https://github.com/thelosmos/msgflock"
 
 Leave out ``[web]`` if you need neither the web interface nor the Apprise API
 input.
 
-Once installed, you should write a configuration file and then configure Mailrise
+Once installed, you should write a configuration file and then configure MsgFlock
 to run as a service. Here is the suggested systemd unit file::
 
     [Unit]
-    Description=Mailrise SMTP notification relay
+    Description=MsgFlock SMTP notification relay
     After=network-online.target
 
     [Service]
-    ExecStart=/usr/local/bin/mailrise /etc/mailrise.conf
+    ExecStart=/usr/local/bin/msgflock /etc/msgflock.conf
     Restart=on-failure
 
     [Install]
     WantedBy=multi-user.target
 
-Add ``--web`` to the command line (and set ``MAILRISE_WEB_DATA`` to a writable
+Add ``--web`` to the command line (and set ``MSGFLOCK_WEB_DATA`` to a writable
 folder) to serve the web interface too.
 
 From source
@@ -234,7 +238,7 @@ wheel, use::
 
 If you are using Visual Studio Code, a
 `development container <https://code.visualstudio.com/docs/remote/containers>`_
-is included with all the Python tooling necessary for working with Mailrise.
+is included with all the Python tooling necessary for working with MsgFlock.
 
 Configuration
 =============
@@ -242,9 +246,9 @@ Configuration
 You can edit everything below in the web interface. This section describes the
 file it writes, for those who prefer to edit it by hand.
 
-The ``mailrise`` program accepts a path to a YAML configuration file that
+The ``msgflock`` program accepts a path to a YAML configuration file that
 encapsulates the daemon's entire configuration. The root node of this file should
-be a dictionary. Mailrise accepts the following keys (periods denote
+be a dictionary. MsgFlock accepts the following keys (periods denote
 sub-dictionaries):
 
 ====================================== ========== ==========================================================================
@@ -254,14 +258,14 @@ configs.<name>                         dictionary ``<name>`` denotes the email a
                                                   Senders should address their emails to this address. ``<name>`` can be a
                                                   full email address, such as ``notify@mydomain.com``, or it can be a
                                                   username only, such as ``notify``, in which case the default
-                                                  ``mailrise.xyz`` domain will be added (resulting in the full email address
-                                                  ``notify@mailrise.xyz``).
+                                                  ``msgflock.local`` domain will be added (resulting in the full email address
+                                                  ``notify@msgflock.local``).
 
                                                   `fnmatch <https://docs.python.org/3/library/fnmatch.html>`_ pattern
                                                   matching tokens are also accepted here, though they are considered special
                                                   characters in YAML and therefore must be enclosed in quoted strings.
                                                   Please also note that the domain component still defaults to
-                                                  ``mailrise.xyz``, so to match any username on any domain, use ``*@*``.
+                                                  ``msgflock.local``, so to match any username on any domain, use ``*@*``.
 
                                                   Please note that the period character is reserved for sender flags, so it
                                                   cannot be used in the username component of the address.
@@ -271,17 +275,17 @@ configs.<name>                         dictionary ``<name>`` denotes the email a
                                                   `YAML configuration <https://github.com/caronc/apprise/wiki/config_yaml>`_
                                                   itself, exactly as it would be specified in a standalone file for Apprise.
 
-                                                  In addition to the Apprise configuration, some Mailrise-exclusive options
-                                                  can be specified under this key. See the ``mailrise`` options below.
-configs.<name>.mailrise.title_template string     The template string used to create notification titles. See "Template
+                                                  In addition to the Apprise configuration, some MsgFlock-exclusive options
+                                                  can be specified under this key. See the ``msgflock`` options below.
+configs.<name>.msgflock.title_template string     The template string used to create notification titles. See "Template
                                                   strings" below.
 
                                                   Defaults to ``$subject ($from)``.
-configs.<name>.mailrise.body_template  string     The template string used to create notification body texts. See "Template
+configs.<name>.msgflock.body_template  string     The template string used to create notification body texts. See "Template
                                                   strings" below.
 
                                                   Defaults to ``$body``.
-configs.<name>.mailrise.body_format    string     Sets the data type for notification body texts. Must be ``text``,
+configs.<name>.msgflock.body_format    string     Sets the data type for notification body texts. Must be ``text``,
                                                   ``html``, or ``markdown``. Apprise
                                                   `uses <https://github.com/caronc/apprise/wiki/Development_API#notify--send-notifications>`_
                                                   this information to determine whether or not the upstream notification
@@ -290,26 +294,26 @@ configs.<name>.mailrise.body_format    string     Sets the data type for notific
                                                   If not specified here, the data type is inferred from the body part of the
                                                   email message. So if you have your body template set to anything but the
                                                   default value of ``$body``, you might want to set a data type here.
-configs.<name>.mailrise.match.from     string or  Only use this configuration if the sender's email address matches this
+configs.<name>.msgflock.match.from     string or  Only use this configuration if the sender's email address matches this
                                        list       `fnmatch <https://docs.python.org/3/library/fnmatch.html>`_ pattern, or
                                                   one of the patterns in a list. Matching ignores case, and the display name
                                                   is left out, so ``Front Door <cam@frontdoor.lan>`` is matched as
                                                   ``cam@frontdoor.lan``.
 
-                                                  If the email doesn't match, Mailrise moves on to the next configuration
+                                                  If the email doesn't match, MsgFlock moves on to the next configuration
                                                   whose ``<name>`` fits the recipient, in file order. If none is left, the
                                                   email is not forwarded for that recipient. Since every ``<name>`` must be
                                                   unique, add the fallback under a wildcard such as ``"cameras*"``.
-configs.<name>.mailrise.match.subject  string or  Like ``match.from``, but matched against the email subject. When several
+configs.<name>.msgflock.match.subject  string or  Like ``match.from``, but matched against the email subject. When several
                                        list       ``match`` conditions are set, the message has to meet all of them.
-configs.<name>.mailrise.match.input    string or  Only use this configuration for messages that arrive through these inputs:
+configs.<name>.msgflock.match.input    string or  Only use this configuration for messages that arrive through these inputs:
                                        list       ``smtp`` (email) or ``api`` (the Apprise API, see ``http``).
-configs.<name>.mailrise.match.login    string or  Only use this configuration for messages sent with one of these logins,
+configs.<name>.msgflock.match.login    string or  Only use this configuration for messages sent with one of these logins,
                                        list       as fnmatch patterns: an ``smtp.auth.basic`` user, an ``http.auth.basic``
                                                   user, or an ``http.auth.tokens`` token name. Messages sent without a
                                                   login never match.
 import_code                            string     Allows advanced users to supply their own Python code to replace key
-                                                  components of Mailrise. Place the path to the Python source file here.
+                                                  components of MsgFlock. Place the path to the Python source file here.
                                                   See "Custom routers and authenticators" below. Custom routers ignore any
                                                   data in the ``configs`` section, and custom authenticators ignore any
                                                   data in the ``smtp.auth`` section.
@@ -347,9 +351,9 @@ smtp.enabled                           boolean    Set to ``false`` to turn the S
 http                                   dictionary Turns on the Apprise API input: an HTTP server that accepts
                                                   notifications the way an Apprise API server does
                                                   (``POST /notify/<name>``), so Apprise's ``apprise://`` URLs, Home
-                                                  Assistant and scripts can send to Mailrise. Requests are routed through
+                                                  Assistant and scripts can send to MsgFlock. Requests are routed through
                                                   ``configs`` like emails, with the title as the subject. Needs
-                                                  ``pip install "mailrise[web]"`` (included in the Docker image). See
+                                                  ``pip install "msgflock[web]"`` (included in the Docker image). See
                                                   ``docs/web.rst``.
 http.enabled                           boolean    Set to ``false`` to turn the HTTP API off but keep its settings.
 http.listen.host                       string     The network address to listen on. Defaults to all interfaces.
@@ -370,7 +374,7 @@ Template strings
 
 You can use Python's `template strings
 <https://docs.python.org/3/library/string.html#template-strings>`_ to specify
-custom templates that Mailrise will construct your notifications from. Templates
+custom templates that MsgFlock will construct your notifications from. Templates
 make use of variables that communicate information about the email message. Use
 dollar signs (``$``) to insert variables.
 
@@ -400,7 +404,7 @@ underlying JSON structure, a useful aid.
 
     configs:
 
-      # You can send to this config with "basic_assistant@mailrise.xyz".
+      # You can send to this config with "basic_assistant@msgflock.local".
       #
       # The "-" is *very* important, even when configuring just a single URL.
       # Apprise requires urls to be a YAML *list*.
@@ -409,7 +413,7 @@ underlying JSON structure, a useful aid.
         urls:
           - hasio://HOST/ACCESS_TOKEN
 
-      # You can send to this config with "telegram_and_discord@mailrise.xyz".
+      # You can send to this config with "telegram_and_discord@msgflock.local".
       #
       telegram_and_discord:
         urls:
@@ -417,7 +421,7 @@ underlying JSON structure, a useful aid.
           - discord://WEBHOOK_ID/WEBHOOK_TOKEN
         # You can also control the layout of the message with custom template
         # strings.
-        mailrise:
+        msgflock:
           title_template: "Urgent: ${body}"
           body_template: ""
           body_format: text
@@ -428,14 +432,14 @@ underlying JSON structure, a useful aid.
         urls:
           - pover://USER_KEY@TOKEN
 
-      # You can send to this config with "cameras@mailrise.xyz", but it only
+      # You can send to this config with "cameras@msgflock.local", but it only
       # handles motion alerts from the front door camera. Any other email to
       # "cameras" falls through to the "cameras*" config below.
       #
       cameras:
         urls:
           - pover://USER_KEY@TOKEN
-        mailrise:
+        msgflock:
           match:
             from: "*@frontdoor.lan"
             subject:
@@ -466,11 +470,11 @@ underlying JSON structure, a useful aid.
           - pover://USER_KEY@TOKEN
 
       # Wildcard targets are evaluated in the order they appear in the
-      # configuration file, and Mailrise uses the first match. So, this config
+      # configuration file, and MsgFlock uses the first match. So, this config
       # will catch any addresses not matched by the previous targets.
       #
-      # Note that if you use "*" as your pattern, Mailrise will expand that to
-      # "*@mailrise.xyz", which is probably not the catch-all target you wanted.
+      # Note that if you use "*" as your pattern, MsgFlock will expand that to
+      # "*@msgflock.local", which is probably not the catch-all target you wanted.
       #
       "*@*":
         urls:
@@ -497,28 +501,28 @@ underlying JSON structure, a useful aid.
 Easy TLS with Traefik
 ---------------------
 
-Given the popularity of Let's Encrypt, it can be a pain to get Mailrise to work
+Given the popularity of Let's Encrypt, it can be a pain to get MsgFlock to work
 with automatic certificate renewals. For easy TLS setup, I recommend running
-Mailrise in plaintext mode while using a fully-featured ACME client like Traefik
+MsgFlock in plaintext mode while using a fully-featured ACME client like Traefik
 to handle encryption for you.
 
 docker-compose.yml:
 
 .. code-block:: yaml
 
-    mailrise:
-      image: ghcr.io/thelosmos/mailrise
-      container_name: mailrise
+    msgflock:
+      image: ghcr.io/thelosmos/msgflock
+      container_name: msgflock
       restart: unless-stopped
       volumes:
-        - ./mailrise.conf:/etc/mailrise.conf:ro
+        - ./msgflock.conf:/etc/msgflock.conf:ro
       labels:
-        traefik.tcp.routers.mailrise.rule: "HostSNI(`*`)"
-        traefik.tcp.routers.mailrise.tls: "true"
-        traefik.tcp.routers.mailrise.tls.certresolver: "letsencrypt"
-        traefik.tcp.routers.mailrise.tls.domains[0].main: "my.public.mailrise.domain.com"
-        traefik.tcp.routers.mailrise.tls.domains[0].sans: ""
-        traefik.tcp.routers.mailrise.entrypoints: "mailsecure"
+        traefik.tcp.routers.msgflock.rule: "HostSNI(`*`)"
+        traefik.tcp.routers.msgflock.tls: "true"
+        traefik.tcp.routers.msgflock.tls.certresolver: "letsencrypt"
+        traefik.tcp.routers.msgflock.tls.domains[0].main: "my.public.msgflock.domain.com"
+        traefik.tcp.routers.msgflock.tls.domains[0].sans: ""
+        traefik.tcp.routers.msgflock.entrypoints: "mailsecure"
 
 traefik.yml:
 
@@ -532,14 +536,14 @@ traefik.yml:
       letsencrypt:
         # ...
 
-SMTP clients can then connect to my.public.mailrise.domain.com, on port 465,
+SMTP clients can then connect to my.public.msgflock.domain.com, on port 465,
 using the TLS-on-connect mode.
 
 Custom routers and authenticators
 ---------------------------------
 
 If you are handy with Python and want to overcome the limitations of the
-configuration format, you can replace Mailrise's notification
+configuration format, you can replace MsgFlock's notification
 routing and SMTP authentication logic with your own. Use the ``import_code``
 directive in your configuration file with the path to a Python source file.
 
@@ -549,16 +553,48 @@ module-level variable named ``authenticator``.
 
 For further details, refer to the
 `sample file used for testing
-<https://github.com/thelosmos/mailrise/blob/main/tests/noop_pluggable.py>`_, the
-`Mailrise router API
-<https://github.com/thelosmos/mailrise/blob/main/src/mailrise/router.py>`_, and
+<https://github.com/thelosmos/msgflock/blob/main/tests/noop_pluggable.py>`_, the
+`MsgFlock router API
+<https://github.com/thelosmos/msgflock/blob/main/src/msgflock/router.py>`_, and
 the `aiosmtpd authenticator callback
 <https://aiosmtpd.readthedocs.io/en/latest/auth.html#authenticator-callback>`_.
+
+Coming from Mailrise
+--------------------
+
+MsgFlock 2.0 renamed everything that said "mailrise". The old names no longer
+work, so an existing setup needs these changes (your Apprise URLs, recipients
+and logins stay as they are):
+
+======================================  ======================================
+Mailrise                                MsgFlock
+======================================  ======================================
+``mailrise:`` in each recipient          ``msgflock:``
+``MAILRISE_*`` environment variables     ``MSGFLOCK_*`` (for example
+                                         ``MSGFLOCK_WEB=1``)
+``mailrise`` and ``mailrise-web``        ``msgflock`` and ``msgflock-web``
+commands
+``mailrise.conf`` (compose:              ``msgflock.conf`` (compose:
+``/config/mailrise.conf``)               ``/config/msgflock.conf``)
+``ghcr.io/thelosmos/mailrise`` image     ``ghcr.io/thelosmos/msgflock``
+``import mailrise.router`` in            ``import msgflock.router``
+``import_code`` files
+``recipient@mailrise.xyz``               ``recipient@msgflock.local``
+======================================  ======================================
+
+The last row is the one exception: email sent to ``@mailrise.xyz`` still reaches
+the recipient of the same name, so devices you set up before keep working.
+
+With Docker Compose, rename the config file inside the ``/config`` folder (or
+volume), take the new `docker-compose.yml <docker-compose.yml>`_, carry over
+your environment variables with their new names, and start it again. Web
+interface users and settings in ``/data`` carry over unchanged; everyone signs in
+again once because the session cookie was renamed.
 
 Further reading
 ---------------
 
-- `Wiki <https://github.com/thelosmos/mailrise/wiki>`_: beginner guides,
+- `Wiki <https://github.com/thelosmos/msgflock/wiki>`_: beginner guides,
   example setups, troubleshooting and an FAQ.
 - `docs/web.rst <docs/web.rst>`_: the web interface and the Apprise API input.
 - `Apprise wiki <https://github.com/caronc/apprise/wiki>`_: the URL format of

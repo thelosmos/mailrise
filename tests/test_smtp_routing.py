@@ -11,9 +11,9 @@ from io import StringIO
 import pytest
 from aiosmtpd.controller import Controller
 
-import mailrise.smtp as mailrise_smtp
-from mailrise.config import load_config
-from mailrise.router import AppriseNotification
+import msgflock.smtp as msgflock_smtp
+from msgflock.config import load_config
+from msgflock.router import AppriseNotification
 
 _logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ smtp:
 configs:
   alerts:
     urls: [json://camera-only]
-    mailrise:
+    msgflock:
       match: {input: smtp, login: camera}
   "*":
     urls: [json://everything-else]
@@ -46,11 +46,11 @@ def test_smtp_login_routing(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake_notify(_config: typ.Any, data: AppriseNotification) -> None:
         sent.append(data)
 
-    monkeypatch.setattr(mailrise_smtp, 'apprise_notify', fake_notify)
+    monkeypatch.setattr(msgflock_smtp, 'apprise_notify', fake_notify)
     config = load_config(_logger, StringIO(CONFIG))
     port = _free_port()
     controller = Controller(
-        mailrise_smtp.AppriseHandler(config=config),
+        msgflock_smtp.AppriseHandler(config=config),
         hostname='127.0.0.1',
         port=port,
         authenticator=config.authenticator,
@@ -66,7 +66,7 @@ def test_smtp_login_routing(monkeypatch: pytest.MonkeyPatch) -> None:
             with smtplib.SMTP('127.0.0.1', port) as client:
                 client.login(user, password)
                 client.sendmail(
-                    'a@b.c', ['alerts@mailrise.xyz'], 'Subject: hi\r\n\r\nbody'
+                    'a@b.c', ['alerts@msgflock.local'], 'Subject: hi\r\n\r\nbody'
                 )
             assert f'json://{expected}' in sent.pop().config
     finally:

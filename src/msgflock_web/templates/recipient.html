@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}{{ r.key or 'New recipient' }}{% endblock %}
+{% block content %}
+<div class="heading">
+  <h1>{{ ('Recipient ' ~ r.key) if original else 'New recipient' }}</h1>
+  {% if original and not readonly %}
+  <form method="post" action="/recipients/test" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="key" value="{{ original }}">
+    <button>Send test notification</button>
+  </form>
+  {% endif %}
+</div>
+{% if readonly %}<div class="flash warn">You have view-only access. Service tokens and passwords are hidden.</div>{% endif %}
+<form method="post" action="/recipients/save" id="recipient-form">
+<fieldset class="plain" {% if readonly %}disabled{% endif %}>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="original" value="{{ original }}">
+  <section class="card">
+    <h2>Address</h2>
+    <label>Name or address pattern
+      <input name="key" value="{{ r.key }}" required placeholder="alerts" pattern="[^@.]+(@[^@]+)?" title="A name without dots, or user@domain with no dots in the user part">
+    </label>
+    <p class="muted">A plain name like <code>alerts</code> receives mail sent to <code>alerts@msgflock.local</code>. To use your own domain, write <code>alerts@example.com</code>. Wildcards work: <code>*@example.com</code>. The name may not contain dots.</p>
+  </section>
+
+  <section class="card">
+    <h2>Only for some messages (optional)</h2>
+    <p class="muted">Limit this recipient to messages that arrive a certain way, or come from certain senders or with certain subjects. Use one pattern per line; <code>*</code> matches anything, and case is ignored. When several conditions are set, a message must meet all of them. Messages that don't match fall through to the next recipient in the list whose address also fits, for example a wildcard like <code>{{ (r.key or 'cameras') ~ '*' }}</code>.</p>
+    <div class="grid">
+      <fieldset class="inputs">
+        <legend>Arrives through</legend>
+        <label class="option"><input type="checkbox" name="match_input" value="smtp" {% if not r.match_input or 'smtp' in r.match_input %}checked{% endif %}> SMTP (email)</label>
+        <label class="option"><input type="checkbox" name="match_input" value="api" {% if not r.match_input or 'api' in r.match_input %}checked{% endif %}> Apprise API</label>
+      </fieldset>
+      <label>Login is any of
+        <textarea name="match_login" rows="3" class="mono" spellcheck="false" placeholder="grafana">{{ r.match_login|join('\n') }}</textarea>
+        <small class="muted">An SMTP login, an Apprise API login or an API token name. {% if login_names %}Yours: {% for name, kind in login_names %}<code title="{{ kind }}">{{ name }}</code> ({{ kind }}){% if not loop.last %}, {% endif %}{% endfor %}.{% else %}Add logins and tokens under <a href="/logins">Logins</a>.{% endif %} Messages sent without a login never match.</small>
+      </label>
+      <label>Sender address is any of
+        <textarea name="match_from" rows="3" class="mono" spellcheck="false" placeholder="*@frontdoor.lan">{{ r.match_from|join('\n') }}</textarea>
+      </label>
+      <label>Subject is any of
+        <textarea name="match_subject" rows="3" class="mono" spellcheck="false" placeholder="*motion*">{{ r.match_subject|join('\n') }}</textarea>
+      </label>
+    </div>
+    <input type="hidden" name="msgflock_extra" value="{{ json.dumps(r.msgflock_extra, default=str) }}">
+  </section>
+
+  <section class="card">
+    <div class="heading"><h2>Apprise URLs</h2><button type="button" id="open-builder" class="primary">Add a service…</button></div>
+    <p class="muted">Every notification goes to all of these. Use "Add a service" for a guided form covering every service Apprise supports, or paste an Apprise URL. Tags are optional (a request through the Apprise API can pick URLs by tag). A URL can also be <code>!env_var NAME</code>.</p>
+    <table class="urls">
+      <thead><tr><th>URL</th><th>Tags</th><th></th></tr></thead>
+      <tbody id="url-rows">
+      {% for u in r.urls %}
+        <tr class="url-row">
+          <td><input name="url" value="{{ to_field(u.url) }}" class="mono" spellcheck="false" aria-label="Apprise URL"><small class="check"></small>{% if u.options %}<small class="muted">Also has options: {{ u.options|tojson }}</small>{% endif %}</td>
+          <td><input name="tags" value="{{ u.tags|join(', ') }}" aria-label="Tags"></td>
+          <td><input type="hidden" name="options" value="{{ json.dumps(u.options, default=str) }}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
+        </tr>
+      {% endfor %}
+      {% if not readonly %}
+        <tr class="url-row">
+          <td><input name="url" value="" class="mono" spellcheck="false" placeholder="discord://webhook_id/webhook_token" aria-label="Apprise URL"><small class="check"></small></td>
+          <td><input name="tags" value="" aria-label="Tags"></td>
+          <td><input type="hidden" name="options" value="{}"><button type="button" class="small edit-row">Edit</button> <button type="button" class="small danger remove-row" aria-label="Remove URL">✕</button></td>
+        </tr>
+      {% endif %}
+      </tbody>
+    </table>
+    <button type="button" id="add-row" class="small">Add another URL</button>
+  </section>
+
+  <section class="card">
+    <h2>Notification content</h2>
+    <label>Title template <input name="title_template" value="{{ r.title_template }}"></label>
+    <label>Body template <textarea name="body_template" rows="3">{{ r.body_template }}</textarea></label>
+    <p class="muted">Variables: {% for v in template_vars %}<code>${{ v }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+    <label>Body format
+      <select name="body_format">
+        {% for f in body_formats %}<option value="{{ f }}" {% if r.body_format == f %}selected{% endif %}>{{ {'': 'Automatic (from the email)', 'text': 'Plain text', 'html': 'HTML', 'markdown': 'Markdown'}[f] }}</option>{% endfor %}
+      </select>
+    </label>
+  </section>
+
+  <details class="card" {% if extra_yaml %}open{% endif %}>
+    <summary>Extra Apprise settings (YAML)</summary>
+    <p class="muted">Any other keys of the <a href="https://appriseit.com/getting-started/configuration/" rel="noreferrer" target="_blank">Apprise YAML format</a> for this recipient, such as <code>tag</code>, <code>asset</code> or <code>include</code>.</p>
+    <textarea name="extra" class="code" rows="6" spellcheck="false">{{ extra_yaml }}</textarea>
+  </details>
+
+</fieldset>
+  <div class="actions">{% if not readonly %}<button class="primary">Save recipient</button>{% endif %}<a class="button" href="/recipients">Back</a></div>
+</form>
+
+<dialog id="builder" aria-labelledby="builder-title">
+  <form method="dialog" class="builder">
+    <div class="heading"><h2 id="builder-title">Add a notification service</h2><button value="cancel" class="small" aria-label="Close">✕</button></div>
+    <div id="picker">
+      <label>Find a service <input id="service-search" type="search" placeholder="Discord, Telegram, email, ntfy…" autocomplete="off"></label>
+      <p class="muted" id="service-count"></p>
+      <ul id="service-list" class="services" role="listbox" aria-label="Services"></ul>
+    </div>
+    <div id="service-form" hidden>
+      <div class="heading">
+        <div><strong id="service-name"></strong> <span id="service-info" class="muted"></span></div>
+        <button type="button" id="change-service" class="small">Choose another service</button>
+      </div>
+      <div id="token-fields" class="fields"></div>
+      <details id="arg-box"><summary>Options for this service</summary><div id="arg-fields" class="fields"></div></details>
+      <details id="kwarg-box"><summary>Extra key/value settings</summary><div id="kwarg-fields" class="fields"></div></details>
+      <details id="common-box"><summary>General options (retries, timeouts, message size…)</summary><div id="common-fields" class="fields"></div></details>
+      <label>Apprise URL <input id="built-url" class="mono" readonly></label>
+      <p id="build-status" class="check" role="status"></p>
+    </div>
+    <div class="actions"><button value="cancel">Cancel</button><button id="use-url" value="ok" class="primary" disabled>Use this</button></div>
+  </form>
+</dialog>
+{% endblock %}

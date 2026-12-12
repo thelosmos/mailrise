@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}YAML{% endblock %}
+{% block content %}
+<h1>Edit the YAML</h1>
+<p class="muted">The complete MsgFlock configuration file. Saving here keeps your comments and formatting; saving from the other pages rewrites the file without comments. Every save is checked by MsgFlock's own loader and by Apprise first.</p>
+{% include "_result.html" %}
+<form method="post" action="/yaml" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="text" class="code" rows="28" spellcheck="false" aria-label="Configuration YAML">{{ text }}</textarea>
+  <div class="actions">
+    <button name="action" value="check">Check</button>
+    <button name="action" value="save" class="primary">Save</button>
+    <a class="button" href="/download">Download</a>
+  </div>
+</form>
+{% endblock %}

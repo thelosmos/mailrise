@@ -24,9 +24,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from joserfc import jwt  # noqa: E402
 from joserfc.jwk import RSAKey  # noqa: E402
 
-from mailrise_web.app import create_app  # noqa: E402
-from mailrise_web.auth import UserStore  # noqa: E402
-from mailrise_web.settings import Settings  # noqa: E402
+from msgflock_web.app import create_app  # noqa: E402
+from msgflock_web.auth import UserStore  # noqa: E402
+from msgflock_web.settings import Settings  # noqa: E402
 
 CONFIG = """\
 configs:
@@ -40,7 +40,7 @@ PASSWORD = 'correct horse battery'
 
 def _settings(tmp_path: Path, **kw: typ.Any) -> Settings:
     values: dict[str, typ.Any] = dict(
-        config_path=tmp_path / 'config' / 'mailrise.conf',
+        config_path=tmp_path / 'config' / 'msgflock.conf',
         data_dir=tmp_path / 'data',
         host='127.0.0.1',
         port=0,
@@ -66,9 +66,9 @@ def _csrf(html: str) -> str:
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv('MAILRISE_WEB_INSECURE_COOKIES', '1')
+    monkeypatch.setenv('MSGFLOCK_WEB_INSECURE_COOKIES', '1')
     for name in list(os.environ):
-        if name.startswith('MAILRISE_WEB_') and not name.endswith('_COOKIES'):
+        if name.startswith('MSGFLOCK_WEB_') and not name.endswith('_COOKIES'):
             monkeypatch.delenv(name)
 
 
@@ -145,7 +145,7 @@ def test_roles(tmp_path: Path) -> None:
             '/recipients/delete', data={'csrf': csrf, 'key': 'alerts'}
         )
         assert res.status_code == 403
-        assert 'alerts' in (tmp_path / 'config' / 'mailrise.conf').read_text()
+        assert 'alerts' in (tmp_path / 'config' / 'msgflock.conf').read_text()
 
     with TestClient(app) as editor:
         _login(editor, 'ed', OTHER)
@@ -197,15 +197,15 @@ def test_signin_settings_show_env_overrides(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Environment overrides are listed, secrets only as set."""
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_CLIENT_SECRET', 'super-secret-value')
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_CLIENT_ID', 'mailrise')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_CLIENT_SECRET', 'super-secret-value')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_CLIENT_ID', 'msgflock')
     app = _app(tmp_path)
     with TestClient(app) as client:
         csrf = _login(client)
         page = client.get('/signin').text
-        assert 'MAILRISE_WEB_OIDC_CLIENT_SECRET' in page
+        assert 'MSGFLOCK_WEB_OIDC_CLIENT_SECRET' in page
         assert 'super-secret-value' not in page
-        assert '<code>mailrise</code>' in page
+        assert '<code>msgflock</code>' in page
         res = client.post(
             '/signin',
             data={
@@ -231,10 +231,10 @@ def test_signin_settings_show_env_overrides(
 
 
 def _header_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv('MAILRISE_WEB_HEADER_AUTH', 'on')
-    monkeypatch.setenv('MAILRISE_WEB_HEADER_TRUSTED_PROXIES', '10.0.0.0/8')
-    monkeypatch.setenv('MAILRISE_WEB_ADMIN_GROUPS', 'admins')
-    monkeypatch.setenv('MAILRISE_WEB_VIEWER_GROUPS', 'Family, Friends')
+    monkeypatch.setenv('MSGFLOCK_WEB_HEADER_AUTH', 'on')
+    monkeypatch.setenv('MSGFLOCK_WEB_HEADER_TRUSTED_PROXIES', '10.0.0.0/8')
+    monkeypatch.setenv('MSGFLOCK_WEB_ADMIN_GROUPS', 'admins')
+    monkeypatch.setenv('MSGFLOCK_WEB_VIEWER_GROUPS', 'Family, Friends')
 
 
 def test_trusted_headers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -289,7 +289,7 @@ def test_password_login_can_be_turned_off(
 ) -> None:
     """With password sign-in off, the form is gone and posts are refused."""
     _header_env(monkeypatch)
-    monkeypatch.setenv('MAILRISE_WEB_LOCAL_LOGIN', 'off')
+    monkeypatch.setenv('MSGFLOCK_WEB_LOCAL_LOGIN', 'off')
     app = _app(tmp_path)
     with TestClient(app) as client:
         page = client.get('/login')
@@ -302,9 +302,9 @@ def test_password_login_can_be_turned_off(
 
 
 def test_admin_reset_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """MAILRISE_WEB_ADMIN_RESET sets the admin password again."""
+    """MSGFLOCK_WEB_ADMIN_RESET sets the admin password again."""
     _app(tmp_path)
-    monkeypatch.setenv('MAILRISE_WEB_ADMIN_RESET', '1')
+    monkeypatch.setenv('MSGFLOCK_WEB_ADMIN_RESET', '1')
     app = _app(tmp_path, admin_password=OTHER)
     with TestClient(app) as client:
         _login(client, 'admin', OTHER)
@@ -348,7 +348,7 @@ class FakeProvider:
                 return httpx.Response(400, json={'error': 'invalid_grant'})
             now = int(time.time())
             claims = {
-                'iss': ISSUER, 'aud': 'mailrise', 'sub': 'u-1', 'iat': now,
+                'iss': ISSUER, 'aud': 'msgflock', 'sub': 'u-1', 'iat': now,
                 'exp': now + 300, 'nonce': self.nonce,
             }
             claims.update(self.claims)
@@ -364,12 +364,12 @@ class FakeProvider:
 
 @pytest.fixture
 def oidc(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setenv('MAILRISE_WEB_OIDC', 'on')
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_NAME', 'Authentik')
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_ISSUER', ISSUER)
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_CLIENT_ID', 'mailrise')
-    monkeypatch.setenv('MAILRISE_WEB_OIDC_CLIENT_SECRET', 'shh')
-    monkeypatch.setenv('MAILRISE_WEB_ADMIN_GROUPS', 'mail-admins')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC', 'on')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_NAME', 'Authentik')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_ISSUER', ISSUER)
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_CLIENT_ID', 'msgflock')
+    monkeypatch.setenv('MSGFLOCK_WEB_OIDC_CLIENT_SECRET', 'shh')
+    monkeypatch.setenv('MSGFLOCK_WEB_ADMIN_GROUPS', 'mail-admins')
     provider = FakeProvider()
     app = _app(tmp_path)
     app.state.oidc.transport = httpx.MockTransport(provider.handler)

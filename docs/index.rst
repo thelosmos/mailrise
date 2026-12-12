@@ -1,8 +1,8 @@
 ========
-mailrise
+msgflock
 ========
 
-This is the documentation of **mailrise**.
+This is the documentation of **msgflock**.
 
 .. note::
 

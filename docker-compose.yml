@@ -1,41 +1,41 @@
-# Mailrise with its configuration web interface, in one container.
+# MsgFlock with its configuration web interface, in one container.
 #
 #   docker compose up -d
-#   docker compose logs mailrise   # shows the one-time setup token
+#   docker compose logs msgflock   # shows the one-time setup token
 #
 # Then open https://<host>:8443 and create the admin account. The SMTP
 # server starts as soon as a valid configuration has been saved.
 services:
-  mailrise:
-    image: ghcr.io/thelosmos/mailrise:latest
+  msgflock:
+    image: ghcr.io/thelosmos/msgflock:latest
     build: .
-    container_name: mailrise
+    container_name: msgflock
     restart: unless-stopped
-    command: ["/config/mailrise.conf"]
+    command: ["/config/msgflock.conf"]
     environment:
-      MAILRISE_WEB: "1"
-      # Where Mailrise listens, as seen from inside the container; used by
+      MSGFLOCK_WEB: "1"
+      # Where MsgFlock listens, as seen from inside the container; used by
       # "Send a test email". Change if you set a different SMTP port.
-      MAILRISE_WEB_SMTP_HOST: "127.0.0.1"
+      MSGFLOCK_WEB_SMTP_HOST: "127.0.0.1"
       # Optional: create the admin account without the setup token.
-      # MAILRISE_WEB_ADMIN_USER: admin
-      # MAILRISE_WEB_ADMIN_PASSWORD: change-me-please
+      # MSGFLOCK_WEB_ADMIN_USER: admin
+      # MSGFLOCK_WEB_ADMIN_PASSWORD: change-me-please
       # Optional: use your own certificate instead of a self-signed one.
-      # MAILRISE_WEB_CERTFILE: /certs/fullchain.pem
-      # MAILRISE_WEB_KEYFILE: /certs/privkey.pem
+      # MSGFLOCK_WEB_CERTFILE: /certs/fullchain.pem
+      # MSGFLOCK_WEB_KEYFILE: /certs/privkey.pem
       # Optional: single sign-on (also settable on the Sign-in page).
-      # MAILRISE_WEB_OIDC: "on"
-      # MAILRISE_WEB_OIDC_NAME: Authentik
-      # MAILRISE_WEB_OIDC_ISSUER: https://auth.example.com/application/o/mailrise/
-      # MAILRISE_WEB_OIDC_CLIENT_ID: mailrise
-      # MAILRISE_WEB_OIDC_CLIENT_SECRET: from-your-provider
-      # MAILRISE_WEB_ADMIN_GROUPS: mailrise-admins
+      # MSGFLOCK_WEB_OIDC: "on"
+      # MSGFLOCK_WEB_OIDC_NAME: Authentik
+      # MSGFLOCK_WEB_OIDC_ISSUER: https://auth.example.com/application/o/msgflock/
+      # MSGFLOCK_WEB_OIDC_CLIENT_ID: msgflock
+      # MSGFLOCK_WEB_OIDC_CLIENT_SECRET: from-your-provider
+      # MSGFLOCK_WEB_ADMIN_GROUPS: msgflock-admins
     ports:
       - "8025:8025"   # SMTP
       - "8443:8443"   # web interface (HTTPS)
       - "8000:8000"   # Apprise API input, if turned on under Inputs
     volumes:
-      - config:/config   # mailrise.conf, written by the web interface
+      - config:/config   # msgflock.conf, written by the web interface
       - data:/data       # users, sign-in settings, session key, certificate, backups
       # - ./certs:/certs:ro
 

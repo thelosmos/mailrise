@@ -8,7 +8,7 @@ from pathlib import Path
 import apprise
 from aiosmtpd.smtp import Envelope
 
-from mailrise.smtp import _parsemessage
+from msgflock.smtp import _parsemessage
 
 
 def test_parsemessage() -> None:

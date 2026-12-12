@@ -9,9 +9,9 @@ import logging
 import apprise
 import pytest
 
-from mailrise.config import load_config
-from mailrise.router import EmailMessage
-from mailrise.simple_router import _Key, _parsercpt, SimpleRouter
+from msgflock.config import load_config
+from msgflock.router import EmailMessage
+from msgflock.simple_router import _Key, _parsercpt, load_from_yaml, SimpleRouter
 
 
 _logger = logging.getLogger(__name__)
@@ -19,27 +19,27 @@ _logger = logging.getLogger(__name__)
 
 def test_parsercpt() -> None:
     """Tests for recipient parsing."""
-    rcpt = _parsercpt('test@mailrise.xyz')
+    rcpt = _parsercpt('test@msgflock.local')
     assert rcpt.key == _Key(user='test')
     assert rcpt.notify_type == apprise.NotifyType.INFO
 
-    rcpt = _parsercpt('test.warning@mailrise.xyz')
+    rcpt = _parsercpt('test.warning@msgflock.local')
     assert rcpt.key == _Key(user='test')
     assert rcpt.notify_type == apprise.NotifyType.WARNING
 
-    rcpt = _parsercpt('"with_quotes"@mailrise.xyz')
+    rcpt = _parsercpt('"with_quotes"@msgflock.local')
     assert rcpt.key == _Key(user='with_quotes')
     assert rcpt.notify_type == apprise.NotifyType.INFO
 
-    rcpt = _parsercpt('"with_quotes.success"@mailrise.xyz')
+    rcpt = _parsercpt('"with_quotes.success"@msgflock.local')
     assert rcpt.key == _Key('with_quotes')
     assert rcpt.notify_type == apprise.NotifyType.SUCCESS
 
-    rcpt = _parsercpt('"weird_quotes".success@mailrise.xyz')
+    rcpt = _parsercpt('"weird_quotes".success@msgflock.local')
     assert rcpt.key == _Key('"weird_quotes"')
     assert rcpt.notify_type == apprise.NotifyType.SUCCESS
 
-    rcpt = _parsercpt('John Doe <johndoe.warning@mailrise.xyz>')
+    rcpt = _parsercpt('John Doe <johndoe.warning@msgflock.local>')
     assert rcpt.key == _Key('johndoe')
     assert rcpt.notify_type == apprise.NotifyType.WARNING
 
@@ -47,18 +47,54 @@ def test_parsercpt() -> None:
         _parsercpt("Invalid Email <bad@>")
 
 
+def test_legacy_default_domain() -> None:
+    """Addresses at the original mailrise.xyz domain reach plain names."""
+    rcpt = _parsercpt('test.failure@Mailrise.XYZ')
+    assert rcpt.key == _Key(user='test')
+    assert rcpt.notify_type == apprise.NotifyType.FAILURE
+
+    router = load_from_yaml(_logger, {
+        'alerts': {'urls': ['json://localhost']},
+        'old@mailrise.xyz': {'urls': ['json://localhost']},
+    })
+    keys = [key for key, _ in router.senders]
+    assert keys == [_Key(user='alerts'), _Key(user='old')]
+    assert keys[1].as_configured() == 'old'
+
+
+def test_old_mailrise_section_is_rejected(caplog: pytest.LogCaptureFixture) -> None:
+    """A recipient still using `mailrise:` stops with a hint to rename it."""
+    with pytest.raises(SystemExit):
+        load_from_yaml(_logger, {
+            'alerts': {'urls': ['json://localhost'],
+                       'mailrise': {'title_template': '$subject'}}})
+    assert "called 'msgflock:'" in caplog.text
+
+
+def test_old_env_vars_are_reported(monkeypatch: pytest.MonkeyPatch,
+                                   caplog: pytest.LogCaptureFixture) -> None:
+    """MAILRISE_* variables are named in a warning with their new name."""
+    # pylint: disable=import-outside-toplevel
+    from msgflock.skeleton import warn_old_env_vars
+
+    monkeypatch.setenv('MAILRISE_WEB', '1')
+    warn_old_env_vars()
+    assert 'Ignoring MAILRISE_WEB' in caplog.text
+    assert 'MSGFLOCK_WEB' in caplog.text
+
+
 @pytest.mark.asyncio
 async def test_type_template_variable() -> None:
     """$type renders as the plain type name, e.g. 'failure'."""
     # pylint: disable=import-outside-toplevel
     import logging
-    from mailrise.simple_router import load_from_yaml
+    from msgflock.simple_router import load_from_yaml
 
     logger = logging.getLogger(__name__)
     router = load_from_yaml(logger, {
         'test': {'urls': ['json://localhost'],
-                 'mailrise': {'title_template': '$type'}}})
-    email = _email('a@b.c', 's', 'test.failure@mailrise.xyz')
+                 'msgflock': {'title_template': '$type'}}})
+    email = _email('a@b.c', 's', 'test.failure@msgflock.local')
     notes = [n async for n in router.email_to_apprise(logger, email, None)]
     assert notes[0].title == 'failure'
 
@@ -84,7 +120,7 @@ _MATCH_CONFIG = """
       cameras:
         urls:
           - json://front-door
-        mailrise:
+        msgflock:
           match:
             from: "*@frontdoor.lan"
             subject:
@@ -109,22 +145,22 @@ async def test_match_rules() -> None:
 
     # Every rule met: the first configuration handles it.
     configs = await _route(router, _email(
-        'Front Door <cam@FrontDoor.lan>', 'MOTION detected', 'cameras@mailrise.xyz'))
+        'Front Door <cam@FrontDoor.lan>', 'MOTION detected', 'cameras@msgflock.local'))
     assert len(configs) == 1 and 'front-door' in configs[0]
 
     # The second subject pattern also counts.
     configs = await _route(router, _email(
-        'cam@frontdoor.lan', 'Person seen', 'cameras.warning@mailrise.xyz'))
+        'cam@frontdoor.lan', 'Person seen', 'cameras.warning@msgflock.local'))
     assert len(configs) == 1 and 'front-door' in configs[0]
 
     # Wrong sender: falls through to the next configuration.
     configs = await _route(router, _email(
-        'cam@garage.lan', 'Motion detected', 'cameras@mailrise.xyz'))
+        'cam@garage.lan', 'Motion detected', 'cameras@msgflock.local'))
     assert len(configs) == 1 and 'everything-else' in configs[0]
 
     # Wrong subject: falls through as well.
     configs = await _route(router, _email(
-        'cam@frontdoor.lan', 'Disk full', 'cameras@mailrise.xyz'))
+        'cam@frontdoor.lan', 'Disk full', 'cameras@msgflock.local'))
     assert len(configs) == 1 and 'everything-else' in configs[0]
 
 
@@ -136,14 +172,14 @@ async def test_match_rules_no_fallback() -> None:
           alerts:
             urls:
               - json://localhost
-            mailrise:
+            msgflock:
               match:
                 subject: "*urgent*"
     """)
     assert await _route(router, _email(
-        'a@b.c', 'Weekly digest', 'alerts@mailrise.xyz')) == []
+        'a@b.c', 'Weekly digest', 'alerts@msgflock.local')) == []
     assert len(await _route(router, _email(
-        'a@b.c', 'URGENT: disk full', 'alerts@mailrise.xyz'))) == 1
+        'a@b.c', 'URGENT: disk full', 'alerts@msgflock.local'))) == 1
 
 
 @pytest.mark.parametrize('match', [
@@ -161,7 +197,7 @@ def test_match_rules_errors(match: str) -> None:
               alerts:
                 urls:
                   - json://localhost
-                mailrise:
+                msgflock:
                   match: {match}
         """)
 
@@ -173,13 +209,13 @@ async def test_match_input_and_login() -> None:
         configs:
           alerts:
             urls: [json://ops-only]
-            mailrise:
+            msgflock:
               match:
                 input: api
                 login: ["ops", "ci-*"]
           "alerts*":
             urls: [json://smtp-only]
-            mailrise:
+            msgflock:
               match:
                 input: SMTP
           "*":
@@ -187,7 +223,7 @@ async def test_match_input_and_login() -> None:
     """)
 
     async def route(source: str, login: str | None) -> list[str]:
-        email = _email('a@b.c', 's', 'alerts@mailrise.xyz')
+        email = _email('a@b.c', 's', 'alerts@msgflock.local')
         return [n.config async for n in router.email_to_apprise(
             _logger, email, None, source=source, login=login)]
 
@@ -198,4 +234,4 @@ async def test_match_input_and_login() -> None:
     assert 'smtp-only' in (await route('smtp', 'ops'))[0]
     # Without a source, a message counts as SMTP (custom callers, old code).
     assert 'smtp-only' in (await _route(router, _email(
-        'a@b.c', 's', 'alerts@mailrise.xyz')))[0]
+        'a@b.c', 's', 'alerts@msgflock.local')))[0]

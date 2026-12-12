@@ -9,9 +9,9 @@ import pytest
 from apprise import Apprise, AppriseConfig, NotifyFormat
 from pytest import MonkeyPatch
 
-from mailrise.basic_authenticator import BasicAuthenticator
-from mailrise.config import load_config
-from mailrise.simple_router import _Key, SimpleRouter
+from msgflock.basic_authenticator import BasicAuthenticator
+from msgflock.config import load_config
+from msgflock.simple_router import _Key, SimpleRouter
 
 
 _logger = logging.getLogger(__name__)
@@ -85,15 +85,15 @@ def test_multi_load() -> None:
         assert notifier[0].url().startswith('json://localhost/')
 
 
-def test_mailrise_options() -> None:
-    """Tests a successful load with :fun:`load_config` with Mailrise-specific
+def test_msgflock_options() -> None:
+    """Tests a successful load with :fun:`load_config` with MsgFlock-specific
     options."""
     file = StringIO("""
         configs:
           test:
             urls:
               - json://localhost
-            mailrise:
+            msgflock:
               title_template: ""
               body_format: "text"
     """)
@@ -114,7 +114,7 @@ def test_mailrise_options() -> None:
               test:
                 urls:
                   - json://localhost
-                mailrise:
+                msgflock:
                   body_format: "BAD"
         """)
         load_config(_logger, file)
@@ -154,7 +154,7 @@ def test_config_keys() -> None:
 
 def test_fnmatch_config_keys() -> None:
     """Tests the config key parser with fnmatch pattern tokens."""
-    # This defaults to "*@mailrise.xyz", which may not be obvious at first
+    # This defaults to "*@msgflock.local", which may not be obvious at first
     # glance.
     file = StringIO("""
         configs:
@@ -167,7 +167,7 @@ def test_fnmatch_config_keys() -> None:
     assert isinstance(router, SimpleRouter)
     key = _Key(user='user', domain='example.com')
     assert router.get_sender(key) is None
-    key = _Key(user='user', domain='mailrise.xyz')
+    key = _Key(user='user', domain='msgflock.local')
     assert router.get_sender(key) is not None
 
     file = StringIO("""

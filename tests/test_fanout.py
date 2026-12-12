@@ -12,8 +12,8 @@ from io import StringIO
 import pytest
 from apprise.manager_plugins import NotificationManager
 
-import mailrise.smtp as mailrise_smtp
-from mailrise.config import load_config
+import msgflock.smtp as msgflock_smtp
+from msgflock.config import load_config
 
 pytest.importorskip('starlette')
 
@@ -21,7 +21,7 @@ pytest.importorskip('starlette')
 from aiosmtpd.controller import Controller  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-import mailrise.http_api as http_api  # noqa: E402
+import msgflock.http_api as http_api  # noqa: E402
 
 _logger = logging.getLogger(__name__)
 
@@ -72,17 +72,17 @@ def test_email_reaches_every_service(delivered: list[str]) -> None:
     all three; an email to two recipients notifies both recipients' services."""
     config = load_config(_logger, StringIO(CONFIG))
     port = _free_port()
-    controller = Controller(mailrise_smtp.AppriseHandler(config=config),
+    controller = Controller(msgflock_smtp.AppriseHandler(config=config),
                             hostname='127.0.0.1', port=port)
     controller.start()
     try:
         with smtplib.SMTP('127.0.0.1', port) as client:
-            client.sendmail('a@b.c', ['alerts@mailrise.xyz'],
+            client.sendmail('a@b.c', ['alerts@msgflock.local'],
                             'Subject: Disk full\r\n\r\nonly 1% left')
         assert sorted(delivered) == ['discord', 'email', 'opsgenie']
         delivered.clear()
         with smtplib.SMTP('127.0.0.1', port) as client:
-            client.sendmail('a@b.c', ['alerts@mailrise.xyz', 'ops@mailrise.xyz'],
+            client.sendmail('a@b.c', ['alerts@msgflock.local', 'ops@msgflock.local'],
                             'Subject: Both\r\n\r\nhello')
         assert sorted(delivered) == ['discord', 'email', 'ntfy', 'opsgenie']
     finally:

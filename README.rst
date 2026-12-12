@@ -29,35 +29,35 @@ the 100+ services `Apprise <https://github.com/caronc/apprise>`_ supports.
 
 |tests| |commit| |ghcr|
 
-**New to MsgFlock?** The `wiki <https://github.com/thelosmos/msgflock/wiki>`_
-has a step-by-step guide, from installation to your first notification, with
-examples for cameras, NAS devices and Home Assistant.
+If you're new to MsgFlock, start with the `wiki <https://github.com/thelosmos/msgflock/wiki>`_.
+It walks from installation to your first notification and has examples for
+cameras, NAS devices and Home Assistant.
 
 What MsgFlock does
 ==================
 
-Cameras, NAS boxes, routers, servers, scripts and home automation all have
-something to tell you, but many of them can only send an email, and each of
-them speaks to only a few notification services. MsgFlock sits in the middle
-of your home lab or network and does three things:
+Cameras, NAS boxes, routers, servers, scripts and home automation all send
+alerts, but many of them can only send an email, and each supports only a few
+notification services. MsgFlock runs on your network, between those devices
+and the services you use:
 
-1. **Takes messages in** two ways:
+1. It takes messages in two ways:
 
-   - **Email (SMTP)**: anything that can send email points at MsgFlock instead
-     of a real mail server. No mailbox, no email account, and no Gmail
-     password copied onto every device.
-   - **Apprise API (HTTP)**: MsgFlock answers like an
+   - Email (SMTP): anything that can send email points at MsgFlock instead
+     of a real mail server. You don't need a mailbox or an email account, and
+     you don't have to copy a Gmail password onto every device.
+   - Apprise API (HTTP): MsgFlock answers like an
      `Apprise API <https://github.com/caronc/apprise-api>`_ server, so Home
      Assistant, ``apprise://`` URLs and a one-line ``curl`` can send to it.
 
-2. **Routes each message to a recipient.** A recipient is an address such as
+2. It routes each message to a recipient. A recipient is an address such as
    ``alerts@msgflock.local``. MsgFlock picks the recipient from the address and,
    if you like, from the sender, the subject, which input the message came
    through, and the login or API token it was sent with. A suffix such as
    ``alerts.failure@`` sets the notification type (info, success, warning or
    failure).
 
-3. **Fans it out** to every notification service of that recipient: Discord,
+3. It sends the message to every notification service of that recipient: Discord,
    Telegram, ntfy, Pushover, Slack, Matrix, Gotify, Home Assistant, email and
    the rest of Apprise's list. The subject becomes the title, the body the
    text (both adjustable with templates), and attachments such as camera
@@ -69,18 +69,17 @@ of your home lab or network and does three things:
 
 It runs as a single container (or a plain Python program) and includes:
 
-- **A web interface** over HTTPS for the whole configuration: a guided form
+- A web interface over HTTPS for the whole configuration: a guided form
   for every Apprise service, test buttons, a routing tester that shows which
   recipient a message would reach, a YAML editor, automatic backups, and
   light and dark mode.
-- **Users and roles** (admin, editor, viewer) with optional single sign-on
+- Users and roles (admin, editor, viewer) with optional single sign-on
   through OpenID Connect (Authentik, Authelia, Keycloak and others) or a
   trusted reverse proxy.
-- **Live reload**: changes apply without a restart, whether saved in the web
+- Live reload: changes apply without a restart, whether saved in the web
   interface or in the YAML file by hand.
 
-Messages aren't kept as mail: each one becomes notifications. The web
-interface keeps a short message log (sender, recipients, subject, result and a
+MsgFlock doesn't store messages as mail. The web interface keeps a short message log (sender, recipients, subject, result and a
 200-character preview, for 7 days or 5,000 messages, in ``/data``), which you
 can turn off with ``MSGFLOCK_WEB_MESSAGE_LOG=off``.
 
@@ -132,7 +131,7 @@ run::
     docker compose up -d
     docker compose logs msgflock
 
-The log prints a one-time **setup token**. Open ``https://<your-server>:8443``
+The log prints a one-time setup token. Open ``https://<your-server>:8443``
 (accept the self-signed certificate warning), enter the token, create the admin
 account, then add a recipient under **Recipients**. Devices can now send email
 to ``<recipient>@msgflock.local`` through ``<your-server>:8025``.
@@ -149,9 +148,10 @@ As a Docker container
 ---------------------
 
 The image is published to the GitHub Container Registry as
-``ghcr.io/thelosmos/msgflock``. The ``latest`` tag follows the main branch,
-and releases also get their version number and ``stable`` as tags. It
-contains the web interface and the Apprise API input.
+``ghcr.io/thelosmos/msgflock`` for amd64 and arm64, with the web interface and
+the Apprise API input included. ``latest`` is the newest release, and a release
+is also tagged with its version (``2.0.0``, ``2.0`` and ``2``). ``main`` is the
+newest unreleased code on the main branch, for testing.
 
 The easiest setup is the included ``docker-compose.yml``, described above. It
 mounts a *folder* at ``/config`` for the configuration file and another at

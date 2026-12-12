@@ -330,12 +330,12 @@ tls.mode                               string     Selects the operating mode for
 tls.certfile                           string     If TLS is enabled, specifies the path to the certificate chain file. This
                                                   file must be unencrypted and in PEM format. For testing purposes, you can
                                                   use the ``openssl`` command to
-                                                  `create <https://aiosmtpd.readthedocs.io/en/latest/smtp.html#enabling-starttls>`_
+                                                  `create <https://aiosmtpd.aio-libs.org/en/latest/smtp.html#enabling-starttls>`_
                                                   a self-signed certificate.
 tls.keyfile                            string     If TLS is enabled, specifies the path to the key file. This file must be
                                                   unencrypted and in PEM format. For testing purposes, you can use the
                                                   ``openssl`` command to
-                                                  `create <https://aiosmtpd.readthedocs.io/en/latest/smtp.html#enabling-starttls>`_
+                                                  `create <https://aiosmtpd.aio-libs.org/en/latest/smtp.html#enabling-starttls>`_
                                                   a self-signed certificate.
 smtp.auth.basic                        dictionary Enables basic authentication with a static username and password list.
                                                   Each entry in the dictionary represents a valid login. The key is the
@@ -557,7 +557,7 @@ For further details, refer to the
 `MsgFlock router API
 <https://github.com/thelosmos/msgflock/blob/main/src/msgflock/router.py>`_, and
 the `aiosmtpd authenticator callback
-<https://aiosmtpd.readthedocs.io/en/latest/auth.html#authenticator-callback>`_.
+<https://aiosmtpd.aio-libs.org/en/latest/auth.html#authenticator-callback>`_.
 
 Coming from Mailrise
 --------------------

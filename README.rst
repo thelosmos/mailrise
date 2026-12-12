@@ -1,8 +1,8 @@
-.. image:: docs/logo/msgflock-wordmark-light-bg.svg#gh-light-mode-only
+.. image:: https://raw.githubusercontent.com/thelosmos/msgflock/main/docs/logo/msgflock-wordmark-light-bg.svg#gh-light-mode-only
   :alt: MsgFlock
   :width: 320
 
-.. image:: docs/logo/msgflock-wordmark-dark-bg.svg#gh-dark-mode-only
+.. image:: https://raw.githubusercontent.com/thelosmos/msgflock/main/docs/logo/msgflock-wordmark-dark-bg.svg#gh-dark-mode-only
   :alt: MsgFlock
   :width: 320
 
@@ -56,7 +56,7 @@ MIT license and its credits, and adds:
 - **A refreshed container image** on Python 3.14, published to
   ``ghcr.io/thelosmos/msgflock``.
 
-See `CHANGELOG.rst <CHANGELOG.rst>`_ for the details, and `Coming from
+See `CHANGELOG.rst <https://github.com/thelosmos/msgflock/blob/main/CHANGELOG.rst>`_ for the details, and `Coming from
 Mailrise`_ if you are moving an existing setup over.
 
 Description
@@ -123,7 +123,7 @@ Pushover.
 Quick start
 ===========
 
-With Docker Compose, download `docker-compose.yml <docker-compose.yml>`_ and
+With Docker Compose, download `docker-compose.yml <https://github.com/thelosmos/msgflock/blob/main/docker-compose.yml>`_ and
 run::
 
     docker compose up -d
@@ -191,7 +191,7 @@ The web interface is off unless you set ``MSGFLOCK_WEB=1`` (or pass ``--web``).
 It is served by the MsgFlock process itself on port 8443 over HTTPS, has a
 login, validates each change with MsgFlock and Apprise before saving, and
 MsgFlock applies saved changes without a restart. See `docs/web.rst
-<docs/web.rst>`_ for all of its settings, including running it behind a reverse
+<https://github.com/thelosmos/msgflock/blob/main/docs/web.rst>`_ for all of its settings, including running it behind a reverse
 proxy.
 
 With pip
@@ -330,12 +330,12 @@ tls.mode                               string     Selects the operating mode for
 tls.certfile                           string     If TLS is enabled, specifies the path to the certificate chain file. This
                                                   file must be unencrypted and in PEM format. For testing purposes, you can
                                                   use the ``openssl`` command to
-                                                  `create <https://aiosmtpd.readthedocs.io/en/latest/smtp.html#enabling-starttls>`_
+                                                  `create <https://aiosmtpd.aio-libs.org/en/latest/smtp.html#enabling-starttls>`_
                                                   a self-signed certificate.
 tls.keyfile                            string     If TLS is enabled, specifies the path to the key file. This file must be
                                                   unencrypted and in PEM format. For testing purposes, you can use the
                                                   ``openssl`` command to
-                                                  `create <https://aiosmtpd.readthedocs.io/en/latest/smtp.html#enabling-starttls>`_
+                                                  `create <https://aiosmtpd.aio-libs.org/en/latest/smtp.html#enabling-starttls>`_
                                                   a self-signed certificate.
 smtp.auth.basic                        dictionary Enables basic authentication with a static username and password list.
                                                   Each entry in the dictionary represents a valid login. The key is the
@@ -557,7 +557,7 @@ For further details, refer to the
 `MsgFlock router API
 <https://github.com/thelosmos/msgflock/blob/main/src/msgflock/router.py>`_, and
 the `aiosmtpd authenticator callback
-<https://aiosmtpd.readthedocs.io/en/latest/auth.html#authenticator-callback>`_.
+<https://aiosmtpd.aio-libs.org/en/latest/auth.html#authenticator-callback>`_.
 
 Coming from Mailrise
 --------------------
@@ -586,7 +586,7 @@ The last row is the one exception: email sent to ``@mailrise.xyz`` still reaches
 the recipient of the same name, so devices you set up before keep working.
 
 With Docker Compose, rename the config file inside the ``/config`` folder (or
-volume), take the new `docker-compose.yml <docker-compose.yml>`_, carry over
+volume), take the new `docker-compose.yml <https://github.com/thelosmos/msgflock/blob/main/docker-compose.yml>`_, carry over
 your environment variables with their new names, and start it again. Web
 interface users and settings in ``/data`` carry over unchanged; everyone signs in
 again once because the session cookie was renamed.
@@ -596,6 +596,6 @@ Further reading
 
 - `Wiki <https://github.com/thelosmos/msgflock/wiki>`_: beginner guides,
   example setups, troubleshooting and an FAQ.
-- `docs/web.rst <docs/web.rst>`_: the web interface and the Apprise API input.
+- `docs/web.rst <https://github.com/thelosmos/msgflock/blob/main/docs/web.rst>`_: the web interface and the Apprise API input.
 - `Apprise wiki <https://github.com/caronc/apprise/wiki>`_: the URL format of
   every notification service.

@@ -11,6 +11,9 @@ set -e
 DATA_DIR="${MSGFLOCK_WEB_DATA:-/data}"
 APP_USER=msgflock
 
+DEFAULT_CONFIG=/config/msgflock.conf
+LEGACY_CONFIG=/etc/msgflock.conf
+
 # The configuration file: the last argument that looks like a path.
 config_file=""
 for arg in "$@"; do
@@ -18,6 +21,24 @@ for arg in "$@"; do
         /*) config_file="$arg" ;;
     esac
 done
+
+# The image's default is /config/msgflock.conf. Setups that still mount a
+# single file at /etc/msgflock.conf (the old default) keep working: when the
+# default file doesn't exist and that one does, use it instead.
+if [ "$config_file" = "$DEFAULT_CONFIG" ] && [ ! -e "$DEFAULT_CONFIG" ] \
+        && [ -f "$LEGACY_CONFIG" ]; then
+    for arg in "$@"; do
+        shift
+        if [ "$arg" = "$DEFAULT_CONFIG" ]; then
+            set -- "$@" "$LEGACY_CONFIG"
+        else
+            set -- "$@" "$arg"
+        fi
+    done
+    config_file="$LEGACY_CONFIG"
+    echo "msgflock: using $LEGACY_CONFIG because $DEFAULT_CONFIG does not" \
+         "exist; mount a folder at /config instead so saved changes are seen"
+fi
 
 if [ "$(id -u)" = "0" ]; then
     if [ -n "${PGID:-}" ] && [ "$PGID" != "$(id -g $APP_USER)" ]; then

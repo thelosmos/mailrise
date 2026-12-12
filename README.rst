@@ -12,7 +12,9 @@ msgflock
 ========
 
 
-An SMTP gateway for Apprise notifications, with a built-in web interface.
+A self-hosted notification gateway. Devices and apps send MsgFlock an email
+or an Apprise API request, and MsgFlock turns it into a notification on any of
+the 100+ services `Apprise <https://github.com/caronc/apprise>`_ supports.
 
 .. |tests| image:: https://github.com/thelosmos/msgflock/actions/workflows/tests.yml/badge.svg
   :alt: Tests
@@ -31,51 +33,59 @@ An SMTP gateway for Apprise notifications, with a built-in web interface.
 has a step-by-step guide, from installation to your first notification, with
 examples for cameras, NAS devices and Home Assistant.
 
-About MsgFlock
-==============
+What MsgFlock does
+==================
 
-MsgFlock started as a fork of `Mailrise <https://github.com/YoRyan/mailrise>`_
-by Ryan Young, and was renamed MsgFlock in version 2.0. It keeps Mailrise's
-MIT license and its credits, and adds:
+Cameras, NAS boxes, routers, servers, scripts and home automation all have
+something to tell you, but many of them can only send an email, and each of
+them speaks to only a few notification services. MsgFlock sits in the middle
+of your home lab or network and does three things:
 
-- **A web interface** for editing the whole configuration with forms, served
-  over HTTPS by the MsgFlock process itself (still one container). It has a
-  login, a guided form for every Apprise service, test buttons, a YAML editor
-  and automatic backups.
-- **Configuration hot reload**: saved changes apply without a restart, from
-  the web interface or a hand-edited file.
-- **An Apprise API input**: besides email, MsgFlock can accept notifications
-  over HTTP the way an `Apprise API <https://github.com/caronc/apprise-api>`_
-  server does, so Home Assistant, ``apprise://`` URLs and scripts can send to
-  it.
-- **Routing conditions** (``msgflock.match``) to route messages to the same
-  address differently by sender, subject, input (SMTP or the Apprise API) or
-  the login or API token they were sent with.
-- **Current dependencies**: works with Apprise 1.4 up to 2.x, tested in CI on
-  Python 3.10 to 3.14.
-- **A refreshed container image** on Python 3.14, published to
-  ``ghcr.io/thelosmos/msgflock``.
+1. **Takes messages in** two ways:
 
-See `CHANGELOG.rst <https://github.com/thelosmos/msgflock/blob/main/CHANGELOG.rst>`_ for the details, and `Coming from
-Mailrise`_ if you are moving an existing setup over.
+   - **Email (SMTP)**: anything that can send email points at MsgFlock instead
+     of a real mail server. No mailbox, no email account, and no Gmail
+     password copied onto every device.
+   - **Apprise API (HTTP)**: MsgFlock answers like an
+     `Apprise API <https://github.com/caronc/apprise-api>`_ server, so Home
+     Assistant, ``apprise://`` URLs and a one-line ``curl`` can send to it.
 
-Description
-===========
+2. **Routes each message to a recipient.** A recipient is an address such as
+   ``alerts@msgflock.local``. MsgFlock picks the recipient from the address and,
+   if you like, from the sender, the subject, which input the message came
+   through, and the login or API token it was sent with. A suffix such as
+   ``alerts.failure@`` sets the notification type (info, success, warning or
+   failure).
 
-MsgFlock is an SMTP server that converts the emails it receives into
-`Apprise <https://github.com/caronc/apprise>`_ notifications.  The intended use
-case is as an email relay for a home lab or network. By accepting ordinary
-email, MsgFlock enables Linux servers, Internet of Things devices, surveillance
-systems, and outdated software to gain access to the full suite of 100+
-notification services supported by Apprise, from Matrix to Nextcloud to your
-desktop or mobile device.
+3. **Fans it out** to every notification service of that recipient: Discord,
+   Telegram, ntfy, Pushover, Slack, Matrix, Gotify, Home Assistant, email and
+   the rest of Apprise's list. The subject becomes the title, the body the
+   text (both adjustable with templates), and attachments such as camera
+   snapshots are passed along where the service supports them.
 
 .. image:: https://raw.githubusercontent.com/thelosmos/msgflock/main/src/msgflock/asset/homelab-diagram.png
-  :alt: A block diagram demonstrating how MsgFlock can accept emails from a
-        variety of sources and produce notifications for a variety of services
+  :alt: A block diagram demonstrating how MsgFlock accepts messages from a
+        variety of sources and produces notifications for a variety of services
 
-Compared to a conventional SMTP server, it's more secure, too: no more
-replicating your Gmail password to each of your Linux boxes!
+It runs as a single container (or a plain Python program) and includes:
+
+- **A web interface** over HTTPS for the whole configuration: a guided form
+  for every Apprise service, test buttons, a routing tester that shows which
+  recipient a message would reach, a YAML editor, automatic backups, and
+  light and dark mode.
+- **Users and roles** (admin, editor, viewer) with optional single sign-on
+  through OpenID Connect (Authentik, Authelia, Keycloak and others) or a
+  trusted reverse proxy.
+- **Live reload**: changes apply without a restart, whether saved in the web
+  interface or in the YAML file by hand.
+
+Nothing is stored: each message becomes notifications and is discarded.
+
+MsgFlock is built on `Mailrise <https://github.com/YoRyan/mailrise>`_ by Ryan
+Young, the SMTP-to-Apprise gateway it started as a fork of, and keeps its MIT
+license. Existing Mailrise configurations still work; see `Coming from
+Mailrise`_. The `CHANGELOG <https://github.com/thelosmos/msgflock/blob/main/CHANGELOG.rst>`_
+lists what changed.
 
     "After a few very negative experiences with mail providers and their
     detection of spam accounts in the last year... F––k email. I will never set
@@ -84,40 +94,30 @@ replicating your Gmail password to each of your Linux boxes!
 
     -- `u/Sarcism <https://www.reddit.com/r/selfhosted/comments/wwx0ue/comment/ilnqhkf/>`_
 
-A MsgFlock daemon is configured with a list of Apprise
-`configuration files <https://github.com/caronc/apprise/wiki/config_yaml>`_.
-Email senders encode the name of the desired configuration file into the
-recipient address. MsgFlock then constructs the resulting Apprise
-notification(s) using the selected configuration.
+How it is configured
+====================
 
-A minimalist MsgFlock configuration, for example, might contain a single Apprise
-configuration for Pushover::
+Everything lives in one YAML file, which the web interface writes for you.
+Each entry under ``configs`` is a recipient, and its value is an Apprise
+`configuration <https://github.com/caronc/apprise/wiki/config_yaml>`__. A
+minimal configuration with a single recipient for Pushover::
 
     configs:
       pushover:
         urls:
           - pover://[...]
 
-And email senders would be able to select this configuration by using the
-recipient address::
+Senders then address their email to::
 
     pushover@msgflock.local
 
-By appending ``.<type>`` to the username component of the address, it is also
-possible to specify one of the four Apprise
-`notification types <https://github.com/caronc/apprise/wiki/Development_API#message-types-and-themes>`_,
-which, if the service you selected supports it, will change the color of the
-icon of the resulting notification::
+or, for a red "failure" notification on services that support types::
 
-    discord.failure@msgflock.local
+    pushover.failure@msgflock.local
 
-Email attachments will also pass through to Apprise if the addressed
-notification service(s) support attachments.
-
-Mailrise, which MsgFlock is built on, was created by Ryan Young as the
-successor to `SMTP Translator <https://github.com/YoRyan/smtp-translator>`_, a
-previous project that articulated a similar concept but was designed solely for
-Pushover.
+The same recipient is reachable over HTTP at ``POST /notify/pushover`` once the
+Apprise API input is turned on. The full list of options is under
+`Configuration`_ below.
 
 
 Quick start

@@ -169,8 +169,12 @@ the file when they save, which a single-file bind mount does not pick up. If you
 mount a single file at ``/etc/msgflock.conf`` (the image's default path), it
 must be a *file*, not a directory, and it cannot override anything else in /etc.
 
-The container runs as a non-root user (uid and gid 999). The mounted folders
-must be writable by it if you use the web interface.
+MsgFlock runs as a non-root user (uid and gid 999). The container starts as
+root only long enough to give ``/data``, ``/config`` and the configuration file
+to that user, so host folders owned by root work as they are. Set ``PUID`` and
+``PGID`` to run as a different host account instead. If you start the container
+as another user yourself (``--user``), it can't change ownership: make the
+folders writable by that user, for example ``chown -R 999:999 ./data``.
 
 Notes for NAS users
 ^^^^^^^^^^^^^^^^^^^
@@ -183,9 +187,9 @@ MsgFlock with one:
   ``/config`` and set the container's command (post arguments) to
   ``/config/msgflock.conf``. Never pass through your entire /etc directory;
   that breaks Python inside the container.
-* TrueNAS SCALE runs containers as root by default. This breaks MsgFlock, which
-  is designed to run as a non-root container for enhanced security. Ensure the
-  container is running as user ``999`` and group ``999``.
+* TrueNAS SCALE and similar systems can run the container as root, which is
+  fine: MsgFlock fixes the folder ownership and then drops to uid 999 (or
+  ``PUID``/``PGID``) itself.
 
 Web interface
 -------------

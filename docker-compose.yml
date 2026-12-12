@@ -17,6 +17,10 @@ services:
       # Where MsgFlock listens, as seen from inside the container; used by
       # "Send a test email". Change if you set a different SMTP port.
       MSGFLOCK_WEB_SMTP_HOST: "127.0.0.1"
+      # Optional: run as this host account (default uid/gid 999). The
+      # mounted folders are given to it each time the container starts.
+      # PUID: "1000"
+      # PGID: "1000"
       # Optional: create the admin account without the setup token.
       # MSGFLOCK_WEB_ADMIN_USER: admin
       # MSGFLOCK_WEB_ADMIN_PASSWORD: change-me-please

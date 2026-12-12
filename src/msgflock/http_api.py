@@ -40,6 +40,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 import msgflock.router as r
+from msgflock import activity
 from msgflock.config import HttpApiConfig, MsgFlockConfig
 from msgflock.smtp import AppriseNotifyFailure, apprise_notify
 from msgflock.simple_router import DEFAULT_DOMAIN
@@ -158,9 +159,37 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MsgFlockConfig]]) -> St
         return PlainTextResponse('OK')
 
     async def notify(request: Request) -> Response:
+        trace = activity.Trace(
+            input='api',
+            client=request.client.host if request.client else '',
+            sender=SENDER,
+            size=int(request.headers.get('content-length') or 0),
+        )
+        with activity.tracing(trace) as active:
+            response = await _notify(request, active)
+        if active is not None:
+            try:
+                reply = json.loads(bytes(response.body)).get('error') or 'OK'
+            except (ValueError, AttributeError):
+                reply = ''
+            code = response.status_code
+            rejected = code in (400, 401, 503) or (
+                code >= 500 and not active.routes)
+            activity.finish(active, f'{code} {reply}',
+                            'rejected' if rejected else None)
+        return response
+
+    async def _notify(request: Request,
+                      trace: typ.Optional[activity.Trace]) -> Response:
         config = get_config()
         if config is None or config.http is None:
             return JSONResponse({'error': 'the HTTP API is not configured'}, 503)
+        key = (
+            unquote(request.path_params.get('key', '')).strip('/')
+            or request.headers.get('x-apprise-config-id', '').strip()
+        )
+        if trace is not None and key:
+            trace.recipients = [key]
         try:
             login = _identify(request, config.http)
         except _Unauthorized:
@@ -169,16 +198,19 @@ def create_api(get_config: typ.Callable[[], typ.Optional[MsgFlockConfig]]) -> St
                 401,
                 headers={'WWW-Authenticate': 'Basic realm="msgflock"'},
             )
-        key = (
-            unquote(request.path_params.get('key', '')).strip('/')
-            or request.headers.get('x-apprise-config-id', '').strip()
-        )
+        if trace is not None:
+            trace.login = login
         if not key:
             return JSONResponse({'error': 'no recipient: use /notify/<recipient>'}, 400)
         try:
             payload, attachments = await _read_payload(request)
         except BadRequest as exc:
             return JSONResponse({'error': str(exc)}, 400)
+        if trace is not None:
+            trace.subject = _field(payload, 'title')
+            trace.body = _field(payload, 'body')
+            trace.html = (_field(payload, 'format') or '').lower() == 'html'
+            trace.attachments = [(a.filename, len(a.data)) for a in attachments]
 
         body = _field(payload, 'body')
         if not body and not attachments:

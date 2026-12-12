@@ -86,6 +86,8 @@ class AppriseNotification(typ.NamedTuple):
             notification. If None, use some flavor of the MsgFlock logo.
         tag: Only notify the Apprise URLs with these tags. If None, notify
             them all.
+        route: The recipient (configuration key) that produced this
+            notification, for the message log and hit counters.
     """
     config: str
     title: str
@@ -96,6 +98,7 @@ class AppriseNotification(typ.NamedTuple):
     config_format: typ.Literal['text', 'yaml'] | None = None
     asset: AppriseAsset | None = None
     tag: typ.Any = None
+    route: str | None = None
 
 
 class Router(metaclass=ABCMeta):  # pylint: disable=too-few-public-methods

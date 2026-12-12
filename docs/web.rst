@@ -119,6 +119,41 @@ the advertised hostname, ``import_code``, and turning SMTP authentication on or
 off. The web interface tells you when a change needs one. Pass
 ``--no-reload`` to turn off file watching.
 
+Message log and counters
+========================
+
+The **Messages** page lists every email and Apprise API request MsgFlock
+received, newest first: when it came in, through which input and login, the
+sender, the addresses, the subject, its size and attachments, and the reply the
+sender got. Open an entry to see which recipient took each address (or why none
+did) and one line per notified service, with Apprise's reason when a service
+failed. Filter by result, input, recipient or text, page back to older
+messages, and turn on "Refresh every 5 seconds" to watch messages arrive.
+
+To show a result per service, a message is sent to each of a recipient's
+services separately while the log is on. As before, if any service fails, an
+email gets ``450`` and an Apprise API request gets ``424``.
+
+- **What is stored**: metadata, plus the first 200 characters of the body
+  (turn this off under *Log settings*; turning it off also removes the stored
+  previews). Service URLs are reduced to scheme and host, and URLs in error
+  messages are masked, so tokens and passwords are never written to the log.
+- **Retention**: 7 days or 5,000 messages by default, whichever limit comes
+  first. Change both under *Log settings*.
+- **Who sees what**: every role sees the log; only editors and admins see body
+  previews, change the settings, clear the log or reset counters.
+- **Counters**: the **Recipients** page shows how many messages each recipient
+  took, when it last did and how many had a failed service, plus counters for
+  addresses that fit no recipient, addresses whose recipients' conditions all
+  failed, and invalid addresses. Counters survive restarts and clearing the
+  log; reset one or all of them on that page. A counter follows the
+  recipient's name, so a renamed recipient starts again from zero (the old
+  counter is listed until you reset it).
+
+Everything is kept in ``/data/activity.sqlite3``. Set
+``MSGFLOCK_WEB_MESSAGE_LOG=off`` to record nothing. The log only exists while
+the web interface runs inside MsgFlock (``--web`` or ``MSGFLOCK_WEB=1``).
+
 Security
 ========
 
@@ -246,6 +281,7 @@ Variable                             Default       Meaning
 ``MSGFLOCK_WEB_FORWARDED_ALLOW_IPS`` ``127.0.0.1`` Proxies trusted for ``X-Forwarded-*``
 ``MSGFLOCK_WEB_SMTP_HOST``           ``msgflock``  SMTP host used by "Send a test email"
 ``MSGFLOCK_WEB_BACKUPS``             ``20``        Backups to keep
+``MSGFLOCK_WEB_MESSAGE_LOG``         on            ``off`` records no message log or counters
 ==================================== ============= ====================================================
 
 Sign-in settings (each also on the **Sign-in** page; a variable wins):

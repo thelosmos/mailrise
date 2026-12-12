@@ -17,7 +17,7 @@
   <a class="brand" href="/"><img src="/static/msgflock-icon.svg" alt="" width="28" height="28">MsgFlock</a>
   {% if user %}
   <nav>
-    {% set pages = [('/', 'Overview'), ('/recipients', 'Recipients'), ('/server', 'Inputs')] %}
+    {% set pages = [('/', 'Overview'), ('/recipients', 'Recipients'), ('/messages', 'Messages'), ('/server', 'Inputs')] %}
     {% if can_edit %}{% set pages = pages + [('/logins', 'Logins'), ('/yaml', 'YAML'), ('/backups', 'Backups')] %}{% endif %}
     {% if is_admin %}{% set pages = pages + [('/users', 'Users'), ('/signin', 'Sign-in')] %}{% endif %}
     {% for href, label in pages %}

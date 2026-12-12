@@ -13,6 +13,18 @@
     <ul class="plain">{% for r in recipients[:8] %}<li><a href="/recipients/edit?key={{ r.key|urlencode }}">{{ r.address }}</a> <span class="muted">{{ r.urls|length }} URL{{ '' if r.urls|length == 1 else 's' }}</span></li>{% endfor %}</ul>
     {% if can_edit %}<a class="button" href="/recipients/new">Add a recipient</a>{% endif %}
   </section>
+  {% if last_day is not none %}
+  <section class="card">
+    <h2>Messages, last 24 hours</h2>
+    <p class="big">{{ last_day.total }}</p>
+    <dl>
+      <dt>Delivered</dt><dd>{{ last_day.get('delivered', 0) }}</dd>
+      <dt>Failed</dt><dd>{% set bad = last_day.get('failed', 0) + last_day.get('partial', 0) %}{% if bad %}<a href="/messages?status=problems">{{ bad }}</a>{% else %}0{% endif %}</dd>
+      <dt>No recipient</dt><dd>{% set lost = last_day.get('no_route', 0) + last_day.get('rejected', 0) %}{% if lost %}<a href="/messages?status=no_route">{{ lost }}</a>{% else %}0{% endif %}</dd>
+    </dl>
+    <a class="button" href="/messages">Open the message log</a>
+  </section>
+  {% endif %}
   <section class="card">
     <h2>Inputs</h2>
     <dl>

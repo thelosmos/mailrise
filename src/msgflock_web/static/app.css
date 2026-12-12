@@ -115,3 +115,37 @@ table.users select, table.users input { width: auto; }
 .or { text-align: center; color: var(--muted); margin: 8px 0 14px; }
 .field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
 .field label { margin-bottom: 2px; }
+
+/* Message log */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin: 0 0 18px; }
+.stat { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; text-decoration: none; color: var(--text); }
+.big.ok { color: var(--ok); }
+.big.bad { color: var(--danger); }
+.big.warn { color: var(--warn); }
+form.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+form.filters label { margin: 0; }
+form.filters label.grow { flex: 1; min-width: 200px; }
+details.msg { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; margin: 0 0 6px; }
+details.msg.status-delivered { border-left-color: var(--ok); }
+details.msg.status-failed, details.msg.status-partial { border-left-color: var(--danger); }
+details.msg.status-no_route, details.msg.status-rejected, details.msg.status-nothing_sent { border-left-color: var(--warn); }
+details.msg summary { display: flex; gap: 10px; align-items: baseline; padding: 8px 12px; font-weight: 400; flex-wrap: wrap; }
+details.msg summary time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; }
+details.msg summary .subject { font-weight: 600; flex: 1; min-width: 160px; overflow-wrap: anywhere; }
+details.msg summary .to { font-size: 13px; overflow-wrap: anywhere; }
+details.msg summary .input { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
+.msg-body { padding: 4px 16px 14px; border-top: 1px solid var(--line); }
+.msg-body h3 { font-size: 14px; margin: 12px 0 6px; }
+.msg-body .preview { white-space: pre-wrap; font-size: 13px; }
+.msg-body .error-text { font-size: 13px; color: var(--danger); overflow-wrap: anywhere; }
+.msg-body .routes li { margin: 2px 0; }
+table.deliveries th, table.deliveries td { padding: 5px 8px; font-size: 14px; }
+.pill { font-size: 12px; font-weight: 600; border-radius: 10px; padding: 1px 8px; white-space: nowrap; background: var(--line); color: var(--muted); }
+.pill.delivered { background: var(--ok-bg); color: var(--ok); }
+.pill.failed, .pill.partial { background: var(--err-bg); color: var(--danger); }
+.pill.no_route, .pill.rejected, .pill.nothing_sent { background: var(--warn-bg); color: var(--warn); }
+.check.ok { color: var(--ok); }
+.check.bad { color: var(--danger); }
+td.hits { font-size: 13px; white-space: nowrap; }
+td.hits form.inline { display: inline; }
+table.counters td:first-child { width: 60%; }

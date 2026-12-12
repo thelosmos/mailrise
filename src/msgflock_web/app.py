@@ -17,7 +17,7 @@ import time
 import typing as typ
 from email.message import EmailMessage
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import (
@@ -34,6 +34,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.middleware.sessions import SessionMiddleware
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
+from msgflock import activity
 from msgflock.simple_router import DEFAULT_DOMAIN, INPUTS
 from msgflock_web import catalog
 from msgflock_web.auth import (
@@ -161,6 +162,18 @@ def create_app(
     templates.env.filters['when'] = lambda ts: time.strftime(
         '%Y-%m-%d %H:%M UTC', time.gmtime(int(ts))
     )
+    templates.env.filters['iso'] = lambda ts: time.strftime(
+        '%Y-%m-%dT%H:%M:%SZ', time.gmtime(int(ts))
+    )
+    templates.env.filters['kb'] = _size
+    log: typ.Optional[activity.ActivityLog] = None
+    if settings.activity_path is not None:
+        try:
+            log = activity.open_log(settings.activity_path)
+        except Exception:  # pylint: disable=broad-except
+            _logger.exception(
+                'Could not open the message log at %s', settings.activity_path
+            )
 
     for problem in authcfg.env_errors():
         _logger.error('Sign-in settings: %s', problem)
@@ -897,6 +910,7 @@ def create_app(
             tls_modes=TLS_MODES,
             apprise_version=catalog.apprise_version(),
             redact=redact,
+            last_day=log.summary(time.time() - 86400) if log else None,
         )
 
     # ---- server settings ----
@@ -1063,6 +1077,8 @@ def create_app(
             route=route,
             login_names=doc.login_names(),
             condition_names=CONDITION_NAMES,
+            counters=log.counters() if log else None,
+            special_counters=activity.SPECIAL_COUNTERS,
         )
 
     def recipient_form(
@@ -1263,6 +1279,121 @@ def create_app(
         flash(request, message, 'ok' if ok else 'error')
         return redirect('/recipients/edit?key=' + quote(key))
 
+    # ---- message log and counters ----
+
+    def no_log(request: Request) -> RedirectResponse:
+        flash(
+            request,
+            'The message log is turned off (MSGFLOCK_WEB_MESSAGE_LOG=off).',
+            'error',
+        )
+        return redirect('/')
+
+    @app.get('/messages')
+    async def messages_page(request: Request):
+        me = need(request, 'viewer')
+        if log is None:
+            return no_log(request)
+        query = request.query_params
+        filters = {
+            'status': query.get('status', ''),
+            'input': query.get('input', ''),
+            'rule': query.get('rule', ''),
+            'q': query.get('q', '').strip(),
+        }
+        if filters['status'] not in ('', 'problems', *activity.STATUSES):
+            filters['status'] = ''
+        if filters['input'] not in ('', *INPUTS):
+            filters['input'] = ''
+        try:
+            before = int(query.get('before', '') or 0)
+        except ValueError:
+            before = 0
+        page_size = 100
+        found = log.messages(
+            limit=page_size + 1,
+            before=before or None,
+            status=filters['status'],
+            input_=filters['input'],
+            rule=filters['rule'],
+            search=filters['q'],
+        )
+        more = len(found) > page_size
+        found = found[:page_size]
+        context: dict[str, typ.Any] = dict(
+            messages=found,
+            filters=filters,
+            older=found[-1].id if more and found else None,
+            paged=bool(before),
+            statuses=activity.STATUSES,
+            show_preview=role_at_least(me.role, 'editor'),
+            query_string=urlencode({k: v for k, v in filters.items() if v}),
+        )
+        if query.get('fragment') == '1':
+            return render(request, '_messages.html', **context)
+        return render(
+            request,
+            'messages.html',
+            log_settings=log.settings(),
+            stored=log.stored(),
+            last_day=log.summary(time.time() - 86400),
+            **context,
+        )
+
+    @app.post('/messages/settings')
+    async def messages_settings(request: Request):
+        need(request, 'editor')
+        data = await form(request)
+        if log is None:
+            return no_log(request)
+        try:
+            days = int(str(data.get('retention_days', '')))
+            count = int(str(data.get('max_messages', '')))
+        except ValueError:
+            flash(request, 'Enter whole numbers for days and messages.', 'error')
+            return redirect('/messages#log-settings')
+        if not 1 <= days <= 365 or not 100 <= count <= 1_000_000:
+            flash(
+                request,
+                'Keep between 1 and 365 days and between 100 and 1,000,000 '
+                'messages.',
+                'error',
+            )
+            return redirect('/messages#log-settings')
+        keep_preview = data.get('store_preview') == '1'
+        log.update_settings(
+            retention_days=days, max_messages=count, store_preview=int(keep_preview)
+        )
+        flash(request, 'Message log settings saved.')
+        return redirect('/messages')
+
+    @app.post('/messages/clear')
+    async def messages_clear(request: Request):
+        me = need(request, 'editor')
+        await form(request)
+        if log is None:
+            return no_log(request)
+        log.clear()
+        _logger.info('Message log cleared by "%s"', me.name)
+        flash(request, 'The message log is empty now. Counters were kept.')
+        return redirect('/messages')
+
+    @app.post('/counters/reset')
+    async def counters_reset(request: Request):
+        me = need(request, 'editor')
+        data = await form(request)
+        if log is None:
+            return no_log(request)
+        rule = str(data.get('rule', ''))
+        if rule:
+            log.reset_counters(rule)
+            flash(request, f'Reset the counter of {rule}.')
+        else:
+            log.reset_counters()
+            flash(request, 'Reset all counters.')
+        _logger.info('Counters reset by "%s" (%s)', me.name, rule or 'all')
+        return redirect('/recipients')
+
     # ---- Apprise helpers for the URL builder ----
 
     @app.get('/api/services')
@@ -1436,6 +1567,15 @@ def create_app(
         return redirect('/')
 
     return app
+
+
+def _size(size: typ.Any) -> str:
+    size = int(size or 0)
+    if size < 1024:
+        return f'{size} B'
+    if size < 1024 * 1024:
+        return f'{size / 1024:.1f} KB'
+    return f'{size / 1024 / 1024:.1f} MB'
 
 
 def _json_dict(text: str) -> dict[str, typ.Any]:

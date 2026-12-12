@@ -12,6 +12,7 @@ import typing as typ
 import apprise
 import yaml
 
+from msgflock import activity
 from msgflock.router import AppriseNotification, EmailMessage, Router
 
 
@@ -156,12 +157,14 @@ class _SimpleSender(typ.NamedTuple):
         match: Extra conditions on the sender and subject. If the email does
             not meet them, MsgFlock keeps looking at the configurations that
             follow this one.
+        name: The configuration's key exactly as written in the YAML.
     """
     config_yaml: str
     title_template: Template
     body_template: Template
     body_format: typ.Optional[apprise.NotifyFormat]
     match: _MatchRules = _MatchRules()
+    name: str = ''
 
 
 class RouteStep(typ.NamedTuple):
@@ -199,16 +202,21 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
                 rcpt = _parsercpt(addr)
             except ValueError:
                 logger.error('Not a valid MsgFlock address: %s', addr)
+                activity.note_route(addr, None, 'invalid')
                 continue
-            sender = self.get_sender(rcpt.key, email, source=source, login=login)
-            if sender is None:
+            found = self._find(rcpt.key, email, source, login)
+            if found is None:
                 if self.get_sender(rcpt.key) is None:
                     logger.error('Recipient is not configured: %s', addr)
+                    activity.note_route(addr, None, 'unknown')
                 else:
                     logger.warning(
                         'No configuration for %s matches this message (input %s, '
                         'login %s, sender, subject)', addr, source, login or 'none')
+                    activity.note_route(addr, None, 'no_match')
                 continue
+            rule, sender = found
+            activity.note_route(addr, rule, 'matched')
 
             mapping = {
                 'subject': email.subject,
@@ -228,8 +236,21 @@ class SimpleRouter(Router):  # pylint: disable=too-few-public-methods
                 # Use the configuration body format if specified.
                 body_format=sender.body_format or email.body_format,
                 notify_type=rcpt.notify_type,
-                attachments=email.attachments
+                attachments=email.attachments,
+                route=rule
             )
+
+    def _find(self, key: _Key, email: EmailMessage, source: str,
+              login: str | None) -> tuple[str, _SimpleSender] | None:
+        """The first configuration that takes a message, with its key as
+        written in the YAML."""
+        return next(
+            ((sender.name or pattern_key.as_configured(), sender)
+             for (pattern_key, sender) in self.senders
+             if fnmatchcase(key.user, pattern_key.user)
+             and fnmatchcase(key.domain, pattern_key.domain)
+             and sender.match.matches(email, source, login)),
+            None)
 
     def get_sender(self, key: _Key, email: EmailMessage | None = None,
                    source: str = 'smtp', login: str | None = None) \
@@ -332,7 +353,8 @@ def _load_simple_sender(
         title_template=Template(title_template),
         body_template=Template(body_template),
         body_format=body_format,
-        match=_load_match_rules(logger, key, mr_config.get('match'))
+        match=_load_match_rules(logger, key, mr_config.get('match')),
+        name=str(key)
     )
 
 

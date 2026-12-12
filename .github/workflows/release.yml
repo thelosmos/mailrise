@@ -1,0 +1,117 @@
+name: Release
+
+# Push a tag vX.Y.Z (or vX.Y.Z-rc.N for a release candidate) on a commit of
+# main to ship it to production. See docs/environments.rst.
+#
+#   git tag -a v2.1.0 -m "MsgFlock 2.1.0" && git push origin v2.1.0
+#
+# This checks the tag, runs the tests, pushes the images
+# (ghcr.io/thelosmos/msgflock:X.Y.Z, :X.Y, :X and :latest; release
+# candidates only get :X.Y.Z-rc.N) and creates the GitHub release.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: check
+        name: Tag is vX.Y.Z[-rc.N] and on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)\.[0-9]+)?$ ]]; then
+            echo "::error::$TAG is not vX.Y.Z or vX.Y.Z-rc.N"
+            exit 1
+          fi
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$TAG is not on main. Release only commits that went through staging."
+            exit 1
+          fi
+          if [[ "$TAG" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  tests:
+    needs: verify
+    uses: ./.github/workflows/tests.yml
+
+  ghcr:
+    name: Push to GitHub Packages
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ./.github/actions/docker-build
+        with:
+          images: ghcr.io/thelosmos/msgflock
+
+  dockerhub:
+    name: Push to Docker Hub
+    needs: tests
+    runs-on: ubuntu-latest
+    # Skipped (with a notice) until DOCKERHUB_USERNAME and DOCKERHUB_TOKEN
+    # are set in the repository secrets.
+    env:
+      HAS_SECRETS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - if: env.HAS_SECRETS != 'true'
+        run: echo "::notice::DOCKERHUB_USERNAME/DOCKERHUB_TOKEN are not set; skipping Docker Hub."
+      - if: env.HAS_SECRETS == 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: env.HAS_SECRETS == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - if: env.HAS_SECRETS == 'true'
+        uses: ./.github/actions/docker-build
+        with:
+          images: thelosmos/msgflock
+
+  github-release:
+    name: Create the GitHub release
+    needs: [verify, ghcr]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+        run: |
+          version="${TAG#v}"
+          notes="Image: \`ghcr.io/thelosmos/msgflock:${version}\`
+
+          See [CHANGELOG.rst](https://github.com/thelosmos/msgflock/blob/${TAG}/CHANGELOG.rst) for details."
+          flags=(--repo "$GITHUB_REPOSITORY" --title "MsgFlock ${version}" --notes "$notes" --generate-notes --verify-tag)
+          if [[ "$PRERELEASE" == "true" ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}"

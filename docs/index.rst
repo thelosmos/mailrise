@@ -21,6 +21,7 @@ Contents
 
    Overview <readme>
    Web interface <web>
+   Environments and releases <environments>
    License <license>
    Authors <authors>
    Changelog <changelog>

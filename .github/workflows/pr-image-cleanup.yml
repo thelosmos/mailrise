@@ -1,0 +1,37 @@
+name: Remove pull request image
+
+# Deletes ghcr.io/thelosmos/msgflock:pr-N once pull request N is closed or
+# merged, so dev images don't pile up. Best effort: if GitHub refuses (the
+# package must grant this repository Admin under "Manage Actions access"),
+# the job logs a warning and the image can be deleted by hand.
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  packages: write
+
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the :pr-N version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: pr-${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          base="/users/${OWNER}/packages/container/msgflock/versions"
+          # Only delete a version whose one and only tag is pr-N.
+          ids=$(gh api "${base}?per_page=100" \
+            --jq ".[] | select(.metadata.container.tags == [\"${TAG}\"]) | .id") || {
+            echo "::warning::Could not list package versions."; exit 0; }
+          if [ -z "$ids" ]; then
+            echo "No image tagged ${TAG}."; exit 0
+          fi
+          for id in $ids; do
+            gh api -X DELETE "${base}/${id}" \
+              && echo "Deleted ${TAG} (version ${id})." \
+              || echo "::warning::Could not delete ${TAG} (version ${id})."
+          done

@@ -20,6 +20,12 @@ the old names stop working, except for the old ``mailrise.xyz`` domain. See
   ``/etc/msgflock.conf``), so mounting a folder at ``/config`` is enough. A
   single file mounted at ``/etc/msgflock.conf`` is still used when
   ``/config/msgflock.conf`` doesn't exist
+- Releases: images are tagged per environment. Pull requests push ``:pr-N``
+  (dev), ``main`` pushes ``:main`` and ``:sha-<commit>`` (staging), and a
+  ``vX.Y.Z`` tag pushes ``:X.Y.Z``, ``:X.Y``, ``:X`` and ``:latest``
+  (production) and creates the GitHub release. ``:latest`` now means the
+  newest release instead of the newest commit on ``main``, and the ``:stable``
+  tag is gone. See ``docs/environments.rst``
 - Plain recipient names now default to ``@msgflock.local``; mail to
   ``@mailrise.xyz`` still reaches the same recipients
 - Web interface cookies were renamed, so everyone signs in once more

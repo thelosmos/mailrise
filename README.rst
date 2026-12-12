@@ -79,7 +79,10 @@ It runs as a single container (or a plain Python program) and includes:
 - **Live reload**: changes apply without a restart, whether saved in the web
   interface or in the YAML file by hand.
 
-Nothing is stored: each message becomes notifications and is discarded.
+Messages aren't kept as mail: each one becomes notifications. The web
+interface keeps a short message log (sender, recipients, subject, result and a
+200-character preview, for 7 days or 5,000 messages, in ``/data``), which you
+can turn off with ``MSGFLOCK_WEB_MESSAGE_LOG=off``.
 
 MsgFlock is built on `Mailrise <https://github.com/YoRyan/mailrise>`_ by Ryan
 Young, the SMTP-to-Apprise gateway it started as a fork of, and keeps its MIT
